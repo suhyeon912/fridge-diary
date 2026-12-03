@@ -54,7 +54,11 @@
         "asyncRoutes": {
           "web": true
         }
+      },
+      "eas": {
+        "projectId": "dcbcb998-dd4d-493a-a3db-4cdec8d45d78"
       }
-    }
+    },
+    "owner": "suhyeon912"
   }
 }
