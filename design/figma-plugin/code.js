@@ -147,7 +147,9 @@ async function loadFonts() {
 
 /* ───────── 2. 페이지 ───────── */
 const pageOf = {};
+async function loadPages() { for (const p of figma.root.children) await p.loadAsync(); }
 async function setupPages() {
+  await loadPages();
   const existing = () => Object.fromEntries(figma.root.children.map((p) => [p.name, p]));
   let have = existing();
   const wanted = LOGICAL.map(([, n]) => n);
@@ -160,10 +162,11 @@ async function setupPages() {
   if (!wanted.every((n) => have[n]) && !Object.values(COMPACT).every((n) => have[n])) {
     for (const n of wanted) {
       if (have[n]) continue;
-      try { const p = figma.createPage(); p.name = n; have[n] = p; } catch (e) { compact = true; break; }
+      try { const p = figma.createPage(); p.name = n; have[n] = p; await p.loadAsync(); } catch (e) { compact = true; break; }
     }
   } else if (!wanted.every((n) => have[n])) compact = true;
   if (compact) {
+    await loadPages();
     // 페이지 수 제한: 만든 페이지를 3개 구성으로 정리
     const names = [...new Set(Object.values(COMPACT))];
     const spare = figma.root.children.filter((p) => !names.includes(p.name) && p.children.length === 0);
@@ -172,7 +175,9 @@ async function setupPages() {
     log.push('이 요금제는 파일당 페이지 수가 제한돼 3페이지(Foundations · Components · Screens)에 Section으로 나눠 만들었어요.');
   }
   for (const [key, n] of LOGICAL) pageOf[key] = have[compact ? COMPACT[key] : n];
-  for (const p of figma.root.children) await p.loadAsync();
+  await loadPages();
+  // 캔버스는 어둡게(#1E1E1E), Section은 하양
+  for (const p of figma.root.children) p.backgrounds = [{ type: 'SOLID', color: { r: 30 / 255, g: 30 / 255, b: 30 / 255 }, visible: true, opacity: 1, blendMode: 'NORMAL' }];
   return compact;
 }
 /** 논리 페이지마다 Section 하나 */
@@ -964,6 +969,23 @@ async function buildPlaceholders() {
   }
 }
 
+/** Section 바탕도 하양 (다크 테마에서 만들면 회색이 돼요) */
+function whiteSections() {
+  for (const p of figma.root.children) {
+    const secs = p.children.filter((n) => n.type === 'SECTION');
+    for (const n of secs) n.fills = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }];
+    // Section 밖에 떨어진 컴포넌트는 Components Section 맨 아래로
+    const home = secs.find((n) => n.name === '02. Components');
+    if (!home) continue;
+    for (const n of p.children.filter((x) => x.type === 'COMPONENT_SET' || x.type === 'COMPONENT')) {
+      const y = Math.max(0, ...home.children.map((c) => c.y + c.height)) + 80;
+      home.appendChild(n);
+      n.x = 120; n.y = y;
+      home.resizeWithoutConstraints(Math.max(home.width, n.width + 240), y + n.height + 120);
+    }
+  }
+}
+
 /* ───────── 실행 ───────── */
 async function main() {
   figma.notify('디자인 시스템을 만드는 중… (1분쯤 걸려요)', { timeout: 60000 });
@@ -971,6 +993,7 @@ async function main() {
   const compact = await setupPages();
   await setupVariables();
   await setupStyles();
+  whiteSections();
   const already = figma.root.children.some((p) => p.children.some((n) => n.type === 'SECTION' && n.name === '02. Components'));
   if (already) {
     figma.closePlugin('토큰 값과 스타일을 갱신했어요. 컴포넌트·화면은 그대로 뒀어요.' + (log.length ? ' ' + log.join(' ') : ''));
@@ -985,6 +1008,7 @@ async function main() {
   await buildComponents();
   await buildScreens();
   await buildPlaceholders();
+  whiteSections();
   await figma.setCurrentPageAsync(pageOf.cover);
   void compact;
   figma.closePlugin('완료! ' + (log.length ? log.join(' ') : '모든 페이지를 만들었어요.'));
