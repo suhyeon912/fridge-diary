@@ -9,7 +9,7 @@ import { emptyData, newFridge, sampleLots } from './defaults';
 import { uid } from './format';
 import { merge, sameData, track } from './merge';
 import { pullRemote, pushRemote, useSession } from './sync';
-import type { Data, Fridge, Lot, Settings } from './types';
+import type { ConsumptionLog, Data, Fridge, Lot, Settings, ShoppingItem } from './types';
 
 const KEY = `${Constants.expoConfig?.slug ?? 'app'}:data:v1`;
 
@@ -32,6 +32,13 @@ type Store = {
   deleteLot: (id: string) => Lot | undefined;
   restoreLot: (lot: Lot) => void;
   clearSamples: () => void;
+  /* ---- 요리 · 장보기 ---- */
+  /** 요리 끝: 묶음별로 실제 사용량만큼 차감 + 기록 */
+  cook: (recipeId: string, uses: { lotId: string; amount: number }[]) => Lot[];
+  addShopping: (items: Omit<ShoppingItem, 'id' | 'createdAt' | 'checked'>[]) => number;
+  toggleShopping: (id: string) => void;
+  removeShopping: (ids: string[]) => void;
+  toggleSaved: (recipeId: string) => void;
 };
 
 const Ctx = createContext<Store | null>(null);
@@ -190,6 +197,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     restoreLot: (lot) => update((d) => ({ ...d, lots: d.lots.some((l) => l.id === lot.id) ? d.lots.map((l) => (l.id === lot.id ? lot : l)) : [...d.lots, lot] })),
     clearSamples: () => update((d) => ({ ...d, lots: d.lots.filter((l) => !l.sample) })),
+    cook: (recipeId, uses) => {
+      const before = data.lots.filter((l) => uses.some((x) => x.lotId === l.id));
+      const now = Date.now();
+      update((d) => {
+        const logs: ConsumptionLog[] = [];
+        const lots = d.lots
+          .map((l) => {
+            const use = uses.find((x) => x.lotId === l.id);
+            if (!use || !(use.amount > 0)) return l;
+            const amount = Math.min(l.qty, use.amount);
+            logs.push({ id: uid(), lotId: l.id, ingredientId: l.ingredientId, name: l.name, amount, unit: l.unit, reason: 'cooked', recipeId, at: now });
+            return { ...l, qty: Math.max(0, +(l.qty - amount).toFixed(3)), updatedAt: now };
+          })
+          .filter((l) => l.qty > 0); // 다 쓴 재고는 냉장고에서 빠지고 스티커는 남아요
+        return { ...d, lots, logs: [...d.logs, ...logs] };
+      });
+      return before;
+    },
+    addShopping: (items) => {
+      const isSame = (x: ShoppingItem, it: (typeof items)[number]) => !x.checked && (it.ingredientId ? x.ingredientId === it.ingredientId : x.name === it.name);
+      const added = items.filter((it) => !data.shopping.some((x) => isSame(x, it))).length;
+      update((d) => {
+        let list = d.shopping;
+        for (const it of items) {
+          const same = list.find((x) => isSame(x, it));
+          if (!same) list = [...list, { ...it, id: uid(), checked: false, createdAt: Date.now() }];
+          // 같은 재료는 단위가 같을 때만 합쳐요 (다르면 그대로 두고 사용자가 고쳐요)
+          else if (same.unit === it.unit && same.qty !== undefined && it.qty !== undefined) list = list.map((x) => (x.id === same.id ? { ...x, qty: +(x.qty! + it.qty!).toFixed(2) } : x));
+        }
+        return { ...d, shopping: list };
+      });
+      return added;
+    },
+    toggleShopping: (id) => update((d) => ({ ...d, shopping: d.shopping.map((x) => (x.id === id ? { ...x, checked: !x.checked } : x)) })),
+    removeShopping: (ids) => update((d) => ({ ...d, shopping: d.shopping.filter((x) => !ids.includes(x.id)) })),
+    toggleSaved: (recipeId) =>
+      update((d) => ({ ...d, saved: d.saved.some((x) => x.id === recipeId) ? d.saved.filter((x) => x.id !== recipeId) : [...d.saved, { id: recipeId, savedAt: Date.now() }] })),
   }), [ready, syncing, data, update]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

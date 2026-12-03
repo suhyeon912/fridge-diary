@@ -1,9 +1,11 @@
 // 보관함 탭: 스티커북 · 재고 목록 · 냉장고 설정 · 화면 모드 · 계정
 import { router } from 'expo-router';
-import { Check, Cloud, CloudOff, List, LogOut, Moon, Sticker as StickerIcon, Trash2 } from 'lucide-react-native';
+import { Check, Cloud, CloudOff, Heart, List, LogOut, Moon, Sticker as StickerIcon, Trash2, X } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { CATALOG } from '@/lib/catalog';
+import { CATALOG, DEFAULT_SEASONINGS } from '@/lib/catalog';
+import { recipeById } from '@/recipes/provider';
 import { useStore } from '@/lib/store';
 import { cloudEnabled, signOut, useSession } from '@/lib/sync';
 import { kitsch } from '@/lib/theme';
@@ -21,6 +23,9 @@ export default function Library() {
   const s = data.settings;
   const fridge = data.fridges[0];
   const samples = data.lots.filter((l) => l.sample);
+  const [seasoning, setSeasoning] = useState('');
+  const saved = data.saved.map((x) => recipeById(x.id)).filter((r): r is NonNullable<typeof r> => Boolean(r));
+  const cooked = data.logs.filter((l) => l.reason === 'cooked');
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: topPad }}>
@@ -52,8 +57,15 @@ export default function Library() {
           </View>
         </View>
 
+        {saved.length ? (
+          <Group title="저장한 레시피">
+            {saved.map((r, i) => <Row key={r.id} icon={Heart} label={r.title} value={`${r.minutes}분`} last={i === saved.length - 1} onPress={() => router.push({ pathname: '/recipe', params: { id: r.id } })} />)}
+          </Group>
+        ) : null}
+
         <Group title="재고">
-          <Row icon={List} label="전체 재고 목록" value={`${data.lots.length}개`} onPress={() => router.push('/inventory')} last={!samples.length} />
+          <Row icon={List} label="전체 재고 목록" value={`${data.lots.length}개`} onPress={() => router.push('/inventory')} last={!samples.length && !cooked.length} />
+          {cooked.length ? <Row label="요리로 쓴 기록" value={`${cooked.length}건`} last={!samples.length} /> : null}
           {samples.length ? (
             <Row
               icon={Trash2}
@@ -85,6 +97,25 @@ export default function Library() {
             </View>
           </View>
         ) : null}
+
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Label>기본 양념</Label>
+            <View style={{ flex: 1 }} />
+            <Pressable onPress={() => setSettings({ seasonings: DEFAULT_SEASONINGS })} hitSlop={8}>
+              <Txt size={12} muted>처음대로</Txt>
+            </Pressable>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {s.seasonings.map((x) => (
+              <Pressable key={x} accessibilityRole="button" accessibilityLabel={`${x} 빼기`} onPress={() => setSettings({ seasonings: s.seasonings.filter((y) => y !== x) })} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingHorizontal: 12, borderRadius: 17, borderWidth: 1, borderColor: c.line }}>
+                <Txt size={13}>{x}</Txt>
+                <X size={12} color={c.muted} strokeWidth={2} />
+              </Pressable>
+            ))}
+          </View>
+          <Field value={seasoning} onChangeText={setSeasoning} placeholder="양념 추가" returnKeyType="done" onSubmitEditing={() => { const v = seasoning.trim(); if (v && !s.seasonings.includes(v)) setSettings({ seasonings: [...s.seasonings, v] }); setSeasoning(''); }} />
+        </View>
 
         <View style={{ gap: 8 }}>
           <Label>임박 기준</Label>

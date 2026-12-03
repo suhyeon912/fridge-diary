@@ -2,13 +2,14 @@
 // 냉장고 탭: 냉장고 자체가 메인 화면이에요.
 // 닫힌 냉장고 → 문 열기 → 칸 누르기(카메라 포커스) → 재료 선택 · 위치 편집. 칸 목록 패널은 화면 아래에 붙어 있어요 (바텀시트 아님).
 import { router } from 'expo-router';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Eye, List, Move, Plus } from 'lucide-react-native';
+import { ChefHat, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Eye, List, Move, Plus } from 'lucide-react-native';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { FridgeView, type Hit } from '@/fridge/FridgeView';
 import { newRig, type Doors, type View as FView } from '@/fridge/rig';
 import { expiryOf, ingredientOf, isUrgent, summary, zoneLabel, zoneOrder } from '@/lib/inventory';
+import { useBasket } from '@/lib/basket';
 import { useStore } from '@/lib/store';
 import { Button, IconBtn, Txt, useColors, useTopPad, useWide } from '@/ui/kit';
 import { LotRow } from '@/ui/lot';
@@ -29,10 +30,11 @@ export default function FridgeTab() {
   const [editing, setEditing] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const [noGL, setNoGL] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const basket = useBasket();
 
   const s = summary(data);
   const urgent = useMemo(() => new Set(data.lots.filter((l) => isUrgent(expiryOf(l, data.settings.soonDays))).map((l) => l.id)), [data.lots, data.settings.soonDays]);
-  const picked = useMemo(() => new Set<string>(), []);
   const ingredient = (id: string) => ingredientOf(data, id);
 
   if (!fridge) {
@@ -83,6 +85,12 @@ export default function FridgeTab() {
     if (hit.lotId) {
       const lot = data.lots.find((l) => l.id === hit.lotId);
       if (!lot) return;
+      // 요리 재료 고르기: 누르면 바구니에 넣고 빼요 (칸을 옮겨도 유지)
+      if (picking) {
+        basket.toggle(lot.id);
+        setSelectedId(lot.id);
+        return;
+      }
       setSelectedId(lot.id);
       if (view.kind !== 'focus' || view.zoneId !== lot.zoneId) focus(lot.zoneId, view.kind === 'focus' && view.top);
       setPanelOpen(true);
@@ -150,7 +158,8 @@ export default function FridgeTab() {
                 sub={l.z < 0.34 ? '앞쪽' : l.z > 0.66 ? '뒤쪽' : '가운데'}
                 selected={selectedId === l.id}
                 last={i === zoneLots.length - 1}
-                onPress={() => (selectedId === l.id ? router.push({ pathname: '/lot', params: { id: l.id } }) : setSelectedId(l.id))}
+                picked={basket.ids.has(l.id)}
+                onPress={() => (picking ? basket.toggle(l.id) : selectedId === l.id ? router.push({ pathname: '/lot', params: { id: l.id } }) : setSelectedId(l.id))}
               />
             ))
           )}
@@ -192,7 +201,7 @@ export default function FridgeTab() {
               doors={doors}
               rig={rig}
               selectedId={selectedId}
-              picked={picked}
+              picked={basket.ids}
               urgent={urgent}
               accent={c.accent}
               editing={editing}
@@ -219,12 +228,18 @@ export default function FridgeTab() {
           ) : null}
 
           <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: 12, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-            {view.kind === 'whole' ? (
+            {picking ? (
+              <>
+                {pill('고르기 끝', () => setPicking(false))}
+                {pill(basket.ids.size ? `레시피 찾기 · ${basket.ids.size}` : '레시피 찾기', () => router.push('/recipes'), true, <ChefHat size={16} color={c.onAccent} strokeWidth={1.75} />)}
+              </>
+            ) : view.kind === 'whole' ? (
               anyOpen ? (
                 <>
                   {pill('냉동실', () => setDoors((d) => ({ ...d, freezer: !d.freezer })), doors.freezer)}
                   {pill('냉장실', () => setDoors((d) => ({ ...d, fridge: !d.fridge })), doors.fridge)}
                   {pill('문 닫기', () => setDoors({ freezer: false, fridge: false }))}
+                  {pill('재료 고르기', () => { setEditing(false); setPicking(true); }, false, <ChefHat size={16} color={c.ink} strokeWidth={1.75} />)}
                 </>
               ) : (
                 <>
@@ -237,6 +252,7 @@ export default function FridgeTab() {
               <>
                 {pill('위에서', () => setView({ kind: 'focus', zoneId: focusZone!.id, top: !(view.kind === 'focus' && view.top) }), view.kind === 'focus' && view.top, <Eye size={16} color={view.kind === 'focus' && view.top ? c.onAccent : c.ink} strokeWidth={1.75} />)}
                 {pill(editing ? '편집 끝' : '위치 편집', () => setEditing(!editing), editing, <Move size={16} color={editing ? c.onAccent : c.ink} strokeWidth={1.75} />)}
+                {pill('재료 고르기', () => { setEditing(false); setPicking(true); }, false, <ChefHat size={16} color={c.ink} strokeWidth={1.75} />)}
               </>
             )}
           </View>

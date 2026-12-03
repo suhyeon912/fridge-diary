@@ -19,17 +19,32 @@ export const STICKER_IMAGES: Record<string, number> = {
   'st-lemon': require('../../assets/stickers/lemon.png'),
   'st-butter': require('../../assets/stickers/butter.png'),
   'st-sausage': require('../../assets/stickers/sausage.png'),
+  'st-onion': require('../../assets/stickers/onion.png'),
+  'st-garlic': require('../../assets/stickers/garlic.png'),
+  'st-potato': require('../../assets/stickers/potato.png'),
+  'st-pork': require('../../assets/stickers/pork.png'),
+  'st-rice': require('../../assets/stickers/rice.png'),
+  'st-tuna': require('../../assets/stickers/tuna.png'),
+  'st-mushroom': require('../../assets/stickers/mushroom.png'),
+  'st-spinach': require('../../assets/stickers/spinach.png'),
+  'st-cabbage': require('../../assets/stickers/cabbage.png'),
+  'st-tomato': require('../../assets/stickers/tomato.png'),
+  'st-bacon': require('../../assets/stickers/bacon.png'),
+  'st-bread': require('../../assets/stickers/bread.png'),
+  'st-zucchini': require('../../assets/stickers/zucchini.png'),
+  'st-beansprout': require('../../assets/stickers/beansprout.png'),
+  'st-ham': require('../../assets/stickers/ham.png'),
 };
 
 export const CATALOG: Ingredient[] = [
   { id: 'in-tofu', name: '두부', category: '가공식품', defaultUnit: '모', stickerId: 'st-tofu', size: 0.1 },
-  { id: 'in-egg', name: '달걀', category: '유제품·달걀', defaultUnit: '개', stickerId: 'st-egg', size: 0.08 },
+  { id: 'in-egg', name: '달걀', category: '유제품·달걀', defaultUnit: '개', stickerId: 'st-egg', size: 0.08, aliases: ['계란'] },
   { id: 'in-kimchi', name: '김치', category: '반찬', defaultUnit: '통', stickerId: 'st-kimchi', size: 0.14 },
   { id: 'in-milk', name: '우유', category: '유제품·달걀', defaultUnit: 'ml', stickerId: 'st-milk', size: 0.17 },
   { id: 'in-carrot', name: '당근', category: '채소', defaultUnit: '개', stickerId: 'st-carrot', size: 0.12 },
-  { id: 'in-chicken', name: '닭안심', category: '육류', defaultUnit: 'g', stickerId: 'st-chicken', size: 0.12 },
+  { id: 'in-chicken', name: '닭고기', category: '육류', defaultUnit: 'g', stickerId: 'st-chicken', size: 0.12, aliases: ['닭안심', '닭가슴살', '닭다리살'] },
   { id: 'in-apple', name: '사과', category: '과일', defaultUnit: '개', stickerId: 'st-apple', size: 0.09 },
-  { id: 'in-greenonion', name: '대파', category: '채소', defaultUnit: '단', stickerId: 'st-greenonion', size: 0.15 },
+  { id: 'in-greenonion', name: '대파', category: '채소', defaultUnit: '단', stickerId: 'st-greenonion', size: 0.15, aliases: ['파', '쪽파'] },
   { id: 'in-cheese', name: '치즈', category: '유제품·달걀', defaultUnit: '장', stickerId: 'st-cheese', size: 0.08 },
   { id: 'in-icecream', name: '아이스크림', category: '간식', defaultUnit: '통', stickerId: 'st-icecream', size: 0.1 },
   { id: 'in-dumpling', name: '만두', category: '냉동식품', defaultUnit: '봉', stickerId: 'st-dumpling', size: 0.13 },
@@ -37,7 +52,25 @@ export const CATALOG: Ingredient[] = [
   { id: 'in-broccoli', name: '브로콜리', category: '채소', defaultUnit: '송이', stickerId: 'st-broccoli', size: 0.11 },
   { id: 'in-lemon', name: '레몬', category: '과일', defaultUnit: '개', stickerId: 'st-lemon', size: 0.08 },
   { id: 'in-butter', name: '버터', category: '유제품·달걀', defaultUnit: 'g', stickerId: 'st-butter', size: 0.08 },
-  { id: 'in-sausage', name: '소시지', category: '육류', defaultUnit: '개', stickerId: 'st-sausage', size: 0.1 },
+  { id: 'in-sausage', name: '소시지', category: '육류', defaultUnit: '개', stickerId: 'st-sausage', size: 0.1, aliases: ['비엔나'] },
+  { id: 'in-onion', name: '양파', category: '채소', defaultUnit: '개', stickerId: 'st-onion', size: 0.09 },
+  { id: 'in-garlic', name: '마늘', category: '채소', defaultUnit: '쪽', stickerId: 'st-garlic', size: 0.07, aliases: ['다진마늘', '다진 마늘'] },
+  { id: 'in-potato', name: '감자', category: '채소', defaultUnit: '개', stickerId: 'st-potato', size: 0.09 },
+  { id: 'in-pork', name: '돼지고기', category: '육류', defaultUnit: 'g', stickerId: 'st-pork', size: 0.11, aliases: ['삼겹살', '목살', '앞다리살'] },
+  { id: 'in-rice', name: '밥', category: '곡류', defaultUnit: '공기', stickerId: 'st-rice', size: 0.1, aliases: ['찬밥', '햇반'] },
+  { id: 'in-tuna', name: '참치캔', category: '가공식품', defaultUnit: '캔', stickerId: 'st-tuna', size: 0.09, aliases: ['참치'] },
+  { id: 'in-mushroom', name: '버섯', category: '채소', defaultUnit: 'g', stickerId: 'st-mushroom', size: 0.08, aliases: ['느타리', '표고', '양송이'] },
+  { id: 'in-spinach', name: '시금치', category: '채소', defaultUnit: '단', stickerId: 'st-spinach', size: 0.13 },
+  { id: 'in-cabbage', name: '양배추', category: '채소', defaultUnit: '개', stickerId: 'st-cabbage', size: 0.13 },
+  { id: 'in-tomato', name: '토마토', category: '채소', defaultUnit: '개', stickerId: 'st-tomato', size: 0.09 },
+  { id: 'in-bacon', name: '베이컨', category: '육류', defaultUnit: '줄', stickerId: 'st-bacon', size: 0.1 },
+  { id: 'in-bread', name: '식빵', category: '곡류', defaultUnit: '장', stickerId: 'st-bread', size: 0.1, aliases: ['빵'] },
+  { id: 'in-zucchini', name: '애호박', category: '채소', defaultUnit: '개', stickerId: 'st-zucchini', size: 0.13, aliases: ['호박'] },
+  { id: 'in-beansprout', name: '콩나물', category: '채소', defaultUnit: 'g', stickerId: 'st-beansprout', size: 0.11 },
+  { id: 'in-ham', name: '햄', category: '가공식품', defaultUnit: 'g', stickerId: 'st-ham', size: 0.1, aliases: ['스팸'] },
 ];
 
-export const UNITS = ['개', 'g', 'kg', 'ml', 'L', '봉', '팩', '통', '모', '단', '송이', '장'];
+export const UNITS = ['개', 'g', 'kg', 'ml', 'L', '봉', '팩', '통', '모', '단', '송이', '장', '쪽', '캔', '공기', '줄'];
+
+/** 기본 양념 (보유한 것으로 볼지 설정에서 고를 수 있어요) */
+export const DEFAULT_SEASONINGS = ['소금', '설탕', '간장', '고추장', '된장', '고춧가루', '후추', '식용유', '참기름', '식초', '맛술', '깨'];

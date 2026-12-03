@@ -20,8 +20,8 @@ const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length
 export default function Add() {
   const c = useColors();
   const toast = useToast();
-  const params = useLocalSearchParams<{ zoneId?: string }>();
-  const { data, saveLot } = useStore();
+  const params = useLocalSearchParams<{ zoneId?: string; ingredientId?: string; name?: string; qty?: string; unit?: string; shoppingId?: string }>();
+  const { data, saveLot, removeShopping } = useStore();
   const fridge = data.fridges[0];
 
   // 최근 넣은 재료를 앞으로
@@ -35,11 +35,13 @@ export default function Add() {
     return [...all].sort((a, b) => rank(a) - rank(b));
   }, [data]);
 
-  const [q, setQ] = useState('');
-  const [ing, setIng] = useState<Ingredient | null>(null);
-  const [name, setName] = useState('');
-  const [qty, setQty] = useState('1');
-  const [unit, setUnit] = useState('개');
+  // 장보기에서 넘어오면 재료 · 수량을 미리 채워요
+  const preset = params.ingredientId ? ingredients.find((i) => i.id === params.ingredientId) ?? null : null;
+  const [q, setQ] = useState(preset ? '' : params.name ?? '');
+  const [ing, setIng] = useState<Ingredient | null>(preset);
+  const [name, setName] = useState(params.name || preset?.name || '');
+  const [qty, setQty] = useState(params.qty || (preset && ['g', 'ml'].includes(preset.defaultUnit) ? '300' : '1'));
+  const [unit, setUnit] = useState(params.unit || preset?.defaultUnit || '개');
   const [zoneId, setZoneId] = useState(params.zoneId ?? fridge?.zones.find((z) => z.kind === 'shelf' && z.compartment === 'fridge')?.id ?? '');
   const [purchasedAt, setPurchasedAt] = useState<string | undefined>(todayKey());
   const [expiresAt, setExpiresAt] = useState<string | undefined>();
@@ -62,6 +64,7 @@ export default function Add() {
     if (!(n > 0)) return setError('수량을 입력해 주세요');
     const spot = freeSpot(data.lots, zoneId);
     saveLot({ ingredientId: ing.id, stickerId: ing.stickerId, name: name.trim() || ing.name, qty: n, unit, purchasedAt, expiresAt, fridgeId: fridge.id, zoneId, ...spot, scale: 1 });
+    if (params.shoppingId) removeShopping([params.shoppingId]);
     toast(`${name.trim() || ing.name}을(를) 넣었어요`);
     router.back();
   };

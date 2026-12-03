@@ -1,8 +1,9 @@
+import { DEFAULT_SEASONINGS } from './catalog';
 import { addDays, todayKey } from './format';
 import type { Data, Fridge, Lot, Zone } from './types';
 
 /** 기기 간에 항목 단위로 합칠 배열 이름들 (Data 에 배열을 추가하면 여기에도 추가) */
-export const COLLECTIONS = ['fridges', 'ingredients', 'stickers', 'lots'] as const;
+export const COLLECTIONS = ['fridges', 'ingredients', 'stickers', 'lots', 'shopping', 'saved', 'logs'] as const;
 
 /** 일반형(위 냉동실 · 아래 냉장실) 기본 구조. 층은 아래부터 */
 export function defaultZones(): Zone[] {
@@ -84,9 +85,14 @@ export const emptyData = (): Data => ({
   ingredients: [],
   stickers: [],
   lots: [],
+  shopping: [],
+  saved: [],
+  logs: [],
   settings: {
     onboarded: false,
     theme: 'system',
     soonDays: 3,
+    seasonings: DEFAULT_SEASONINGS,
+    assumeSeasoning: true,
   },
 });

@@ -85,12 +85,46 @@ export type Lot = {
   updatedAt: number;
 };
 
+/** 장보기 항목 */
+export type ShoppingItem = {
+  id: string;
+  u?: number;
+  name: string;
+  ingredientId?: string;
+  qty?: number;
+  unit?: string;
+  checked: boolean;
+  /** 어느 레시피의 부족 재료였는지 */
+  recipeId?: string;
+  createdAt: number;
+};
+
+/** 저장한 레시피 (id = 레시피 id) */
+export type SavedRecipe = { id: string; u?: number; savedAt: number };
+
+/** 소비 기록: 요리 · 직접 사용 · 폐기 */
+export type ConsumptionLog = {
+  id: string;
+  u?: number;
+  lotId: string;
+  ingredientId: string;
+  name: string;
+  amount: number;
+  unit: string;
+  reason: 'cooked' | 'used' | 'discarded';
+  recipeId?: string;
+  at: number;
+};
+
 export type Settings = {
   onboarded: boolean;
   /** kit.tsx 의 useColors 가 읽어요 — 꼭 유지 */
   theme: 'system' | 'light' | 'dark';
   /** 소비기한 며칠 전부터 '임박' */
   soonDays: number;
+  /** 기본 양념 목록 · 레시피 찾을 때 있다고 볼지 */
+  seasonings: string[];
+  assumeSeasoning: boolean;
 };
 
 export type Data = {
@@ -99,6 +133,9 @@ export type Data = {
   ingredients: Ingredient[]; // 직접 만든 종류만
   stickers: Sticker[]; // 사진·AI 스티커만 (기본 스티커는 코드)
   lots: Lot[];
+  shopping: ShoppingItem[];
+  saved: SavedRecipe[];
+  logs: ConsumptionLog[];
   settings: Settings;
   /** 지운 항목 id → 지운 시각 (기기 간 합치기용) */
   deleted?: Record<string, number>;

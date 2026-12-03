@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { BasketProvider } from '@/lib/basket';
 import { StoreProvider, useStore } from '@/lib/store';
 import '@/lib/theme';
 import { useColors } from '@/ui/kit';
@@ -29,7 +30,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StoreProvider>
-        {loaded ? <App /> : null}
+        <BasketProvider>{loaded ? <App /> : null}</BasketProvider>
       </StoreProvider>
     </SafeAreaProvider>
   );
@@ -58,6 +59,8 @@ function App() {
           <Stack.Screen name="(tabs)" />
           {/* 입력 화면: 아래에서 올라오는 전체 화면 */}
           <Stack.Screen name="add" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
+          <Stack.Screen name="cook" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
+          <Stack.Screen name="pick" options={{ animation: 'slide_from_bottom' }} />
         </Stack>
         {needsOnboarding ? <Redirect href="/welcome" /> : null}
       </View>

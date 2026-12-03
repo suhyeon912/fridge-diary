@@ -1,0 +1,9 @@
+{
+  "name": "Fridge Diary Design System",
+  "id": "fridge-diary-design-system",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] }
+}

@@ -36,6 +36,7 @@ Claude는 이 앱 작업을 시작하면 이 파일과 `docs/` 를 먼저 읽어
 |---|---|
 | `docs/UX_RULES.md` | 화면·인터랙션 규칙 |
 | `docs/DESIGN_TOKENS.md` | 색·글꼴·간격 토큰, primary 바꾸기, 아이콘 |
+| `docs/DESIGN_SYSTEM.md` | Figma 디자인 시스템: 토큰(design/tokens) · 플러그인(design/figma-plugin) · 작업 순서 |
 | `docs/COMPONENTS.md` | kit 컴포넌트와 화면 패턴 |
 | `docs/STACK_SETUP.md` | GitHub · Expo · Supabase · 배포 설정 순서 |
 | `docs/MODULES.md` | 가계부에서 가져다 쓸 수 있는 기능 |

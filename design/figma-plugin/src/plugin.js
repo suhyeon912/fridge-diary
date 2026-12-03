@@ -1,0 +1,993 @@
+// 냉장고 다이어리 디자인 시스템 생성 플러그인
+// 처음 실행: 페이지 · Variables · Text/Effect Styles · 컴포넌트 · 예시 화면을 만들어요.
+// 다시 실행: 이미 만든 파일이면 Variables 값과 스타일만 tokens.json 기준으로 갱신해요 (직접 고친 컴포넌트·화면은 건드리지 않아요).
+/* global figma, DATA */
+
+const LOGICAL = [
+  ['cover', '00. Cover'],
+  ['foundations', '01. Foundations'],
+  ['components', '02. Components'],
+  ['assets', '03. Graphic Assets'],
+  ['wireframes', '04. Wireframes'],
+  ['screens', '05. Screens'],
+  ['prototype', '06. Prototype'],
+  ['archive', '99. Archive'],
+];
+// 페이지 수 제한이 있는 요금제에서 쓰는 3페이지 구성
+const COMPACT = { cover: '01. Foundations', foundations: '01. Foundations', components: '02. Components', assets: '02. Components', wireframes: '05. Screens', screens: '05. Screens', prototype: '05. Screens', archive: '05. Screens' };
+
+const log = [];
+const vars = {}; // 이름 → Variable
+let FONT = 'Pretendard';
+const W = { 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold' };
+const textStyles = {};
+const effectStyles = {};
+
+/* ───────── 공통 도우미 ───────── */
+function hex(h, a = 1) {
+  const n = h.replace('#', '');
+  return { r: parseInt(n.slice(0, 2), 16) / 255, g: parseInt(n.slice(2, 4), 16) / 255, b: parseInt(n.slice(4, 6), 16) / 255, a };
+}
+function V(name) {
+  const v = vars[name];
+  if (!v) throw new Error('변수 없음: ' + name);
+  return v;
+}
+function paint(varName) {
+  return figma.variables.setBoundVariableForPaint({ type: 'SOLID', color: { r: 0, g: 0, b: 0 } }, 'color', V(varName));
+}
+function fill(node, varName) { node.fills = varName ? [paint(varName)] : []; return node; }
+function stroke(node, varName, weightVar = 'stroke/default') {
+  node.strokes = [paint(varName)];
+  node.strokeAlign = 'INSIDE';
+  node.setBoundVariable('strokeWeight', V(weightVar));
+  return node;
+}
+function bind(node, field, varName) { node.setBoundVariable(field, V(varName)); return node; }
+function radius(node, varName) {
+  for (const f of ['topLeftRadius', 'topRightRadius', 'bottomLeftRadius', 'bottomRightRadius']) node.setBoundVariable(f, V(varName));
+  return node;
+}
+function pad(node, t, r = t, b = t, l = r) {
+  const m = { paddingTop: t, paddingRight: r, paddingBottom: b, paddingLeft: l };
+  for (const [k, v] of Object.entries(m)) if (v) bind(node, k, v);
+  return node;
+}
+/** Auto Layout 프레임 */
+function AL(name, o = {}) {
+  const f = figma.createFrame();
+  f.name = name;
+  f.layoutMode = o.dir === 'H' ? 'HORIZONTAL' : 'VERTICAL';
+  f.primaryAxisSizingMode = 'AUTO';
+  f.counterAxisSizingMode = 'AUTO';
+  f.primaryAxisAlignItems = o.main || 'MIN';
+  f.counterAxisAlignItems = o.cross || (o.dir === 'H' ? 'CENTER' : 'MIN');
+  f.fills = [];
+  f.clipsContent = false;
+  if (o.gap) bind(f, 'itemSpacing', o.gap);
+  if (o.pad) pad(f, ...o.pad);
+  if (o.fill) fill(f, o.fill);
+  if (o.radius) radius(f, o.radius);
+  if (o.stroke) stroke(f, o.stroke, o.strokeW);
+  if (o.w) { f.resize(o.w, f.height || 10); if (o.dir === 'H') f.primaryAxisSizingMode = 'FIXED'; else f.counterAxisSizingMode = 'FIXED'; }
+  if (o.wVar) bind(f, 'width', o.wVar);
+  if (o.hVar) bind(f, 'height', o.hVar);
+  return f;
+}
+function add(parent, child, o = {}) {
+  parent.appendChild(child);
+  if (o.fillW) child.layoutSizingHorizontal = 'FILL';
+  if (o.fillH) child.layoutSizingVertical = 'FILL';
+  if (o.grow) child.layoutGrow = 1;
+  return child;
+}
+async function T(chars, style, color = 'color/text/primary', o = {}) {
+  const t = figma.createText();
+  await t.setTextStyleIdAsync(textStyles[style].id);
+  t.characters = chars;
+  fill(t, color);
+  t.name = o.name || chars.slice(0, 24);
+  if (o.center) t.textAlignHorizontal = 'CENTER';
+  return t;
+}
+function rect(name, w, h, color) {
+  const r = figma.createRectangle();
+  r.name = name;
+  r.resize(w, h);
+  if (color) fill(r, color);
+  return r;
+}
+function setProps(inst, props) {
+  const out = {};
+  const keys = Object.keys(inst.componentProperties);
+  for (const [k, v] of Object.entries(props)) {
+    const key = keys.find((x) => x === k || x.split('#')[0] === k);
+    if (key) out[key] = v;
+  }
+  inst.setProperties(out);
+  return inst;
+}
+function variant(set, props) {
+  const c = set.children.find((n) => Object.entries(props).every(([k, v]) => n.variantProperties && n.variantProperties[k] === v));
+  if (!c) throw new Error(set.name + ' variant 없음: ' + JSON.stringify(props));
+  return c;
+}
+function inst(setOrComp, props, over) {
+  const comp = setOrComp.type === 'COMPONENT_SET' ? variant(setOrComp, props || {}) : setOrComp;
+  const i = comp.createInstance();
+  if (over) setProps(i, over);
+  return i;
+}
+/** 아이콘 인스턴스의 선 색 바꾸기 */
+function iconColor(node, varName) {
+  const p = paint(varName);
+  for (const v of node.findAll((n) => n.type === 'VECTOR' || n.type === 'ELLIPSE' || n.type === 'RECTANGLE' || n.type === 'LINE' || n.type === 'POLYGON' || n.type === 'BOOLEAN_OPERATION')) {
+    if (v.strokes && v.strokes.length) v.strokes = [p];
+  }
+  return node;
+}
+function sized(node, s) { node.resize(s, s); return node; }
+
+/* ───────── 1. 글꼴 ───────── */
+async function loadFonts() {
+  const tries = [['Pretendard', W], ['Noto Sans KR', W], ['Inter', { 400: 'Regular', 500: 'Medium', 600: 'Semi Bold', 700: 'Bold' }]];
+  for (const [fam, map] of tries) {
+    try {
+      for (const st of Object.values(map)) await figma.loadFontAsync({ family: fam, style: st });
+      FONT = fam;
+      Object.assign(W, map);
+      if (fam !== 'Pretendard') log.push(`Pretendard 글꼴이 없어 ${fam}로 만들었어요. Pretendard 설치 후 Text Styles의 글꼴만 바꾸면 전체가 바뀌어요.`);
+      return;
+    } catch (e) { /* 다음 후보 */ }
+  }
+  throw new Error('쓸 수 있는 글꼴이 없어요');
+}
+
+/* ───────── 2. 페이지 ───────── */
+const pageOf = {};
+async function setupPages() {
+  const existing = () => Object.fromEntries(figma.root.children.map((p) => [p.name, p]));
+  let have = existing();
+  const wanted = LOGICAL.map(([, n]) => n);
+  // 새 파일이면 첫 페이지 이름을 바꿔 써요
+  if (!wanted.some((n) => have[n]) && figma.root.children.length === 1 && figma.root.children[0].children.length === 0) {
+    figma.root.children[0].name = wanted[0];
+    have = existing();
+  }
+  let compact = false;
+  if (!wanted.every((n) => have[n]) && !Object.values(COMPACT).every((n) => have[n])) {
+    for (const n of wanted) {
+      if (have[n]) continue;
+      try { const p = figma.createPage(); p.name = n; have[n] = p; } catch (e) { compact = true; break; }
+    }
+  } else if (!wanted.every((n) => have[n])) compact = true;
+  if (compact) {
+    // 페이지 수 제한: 만든 페이지를 3개 구성으로 정리
+    const names = [...new Set(Object.values(COMPACT))];
+    const spare = figma.root.children.filter((p) => !names.includes(p.name) && p.children.length === 0);
+    for (const n of names) if (!have[n]) { const p = spare.shift() || figma.createPage(); p.name = n; have = existing(); }
+    names.forEach((n, i) => figma.root.insertChild(i, have[n]));
+    log.push('이 요금제는 파일당 페이지 수가 제한돼 3페이지(Foundations · Components · Screens)에 Section으로 나눠 만들었어요.');
+  }
+  for (const [key, n] of LOGICAL) pageOf[key] = have[compact ? COMPACT[key] : n];
+  for (const p of figma.root.children) await p.loadAsync();
+  return compact;
+}
+/** 논리 페이지마다 Section 하나 */
+const sections = {};
+function section(key) {
+  if (sections[key]) return sections[key];
+  const page = pageOf[key];
+  const s = figma.createSection();
+  s.name = LOGICAL.find(([k]) => k === key)[1];
+  const others = page.children.filter((n) => n !== s);
+  const y = others.length ? Math.max(...others.map((n) => n.y + n.height)) + 400 : 0;
+  page.appendChild(s);
+  s.x = 0; s.y = y;
+  sections[key] = { node: s, cursor: 120, maxW: 0 };
+  return sections[key];
+}
+async function place(key, title, node, gapAfter = 160) {
+  const s = section(key);
+  if (title) {
+    const h = await T(title, 'heading/lg');
+    s.node.appendChild(h);
+    h.x = 120; h.y = s.cursor;
+    s.cursor += h.height + 32;
+  }
+  s.node.appendChild(node);
+  node.x = 120; node.y = s.cursor;
+  s.cursor += node.height + gapAfter;
+  s.maxW = Math.max(s.maxW, node.width);
+  s.node.resizeWithoutConstraints(Math.max(1200, s.maxW + 240), s.cursor + 40);
+  return node;
+}
+
+/* ───────── 3. Variables ───────── */
+async function setupVariables() {
+  const cols = await figma.variables.getLocalVariableCollectionsAsync();
+  const all = await figma.variables.getLocalVariablesAsync();
+  const col = (name) => cols.find((c) => c.name === name) || figma.variables.createVariableCollection(name);
+  const getVar = (c, name, type) => {
+    const v = all.find((x) => x.variableCollectionId === c.id && x.name === name) || figma.variables.createVariable(name, c, type);
+    vars[name] = v;
+    return v;
+  };
+  const css = (name) => `var(--${name.replace(/\//g, '-')})`;
+
+  // 01. Primitives — 직접 고르지 않게 숨김(scopes 비움). 역할 변수(Semantic)를 거쳐 써요.
+  const P = col('01. Primitives');
+  P.renameMode(P.modes[0].modeId, 'Default');
+  for (const [name, h] of DATA.prims) {
+    const v = getVar(P, name, 'COLOR');
+    v.setValueForMode(P.modes[0].modeId, hex(h));
+    v.scopes = [];
+    v.setVariableCodeSyntax('WEB', css(name));
+  }
+  // 02. Semantic — Light (+ 가능하면 Dark)
+  const S = col('02. Semantic');
+  S.renameMode(S.modes[0].modeId, 'Light');
+  let dark = S.modes.find((m) => m.name === 'Dark');
+  if (!dark) {
+    try { const id = S.addMode('Dark'); dark = S.modes.find((m) => m.modeId === id); } catch (e) {
+      log.push('이 요금제는 모드를 1개만 쓸 수 있어 Dark 모드는 만들지 않았어요 (값은 tokens.json에 있어요).');
+    }
+  }
+  for (const [name, l, d] of DATA.sem) {
+    const v = getVar(S, name, 'COLOR');
+    v.setValueForMode(S.modes[0].modeId, figma.variables.createVariableAlias(V(l)));
+    if (dark) v.setValueForMode(dark.modeId, figma.variables.createVariableAlias(V(d)));
+    v.scopes = semScopes(name);
+    v.setVariableCodeSyntax('WEB', css(name));
+  }
+  // 03. Dimensions
+  const D = col('03. Dimensions');
+  D.renameMode(D.modes[0].modeId, 'Default');
+  for (const [name, val, scopes] of DATA.dims) {
+    const v = getVar(D, name, 'FLOAT');
+    v.setValueForMode(D.modes[0].modeId, val);
+    v.scopes = scopes;
+    v.setVariableCodeSyntax('WEB', css(name));
+  }
+  // 04. Fridge Appearance — 냉장고 외관 (앱 테마와 분리)
+  const F = col('04. Fridge Appearance');
+  F.renameMode(F.modes[0].modeId, 'Default');
+  for (const [name, prim] of DATA.fridge) {
+    const v = getVar(F, name, 'COLOR');
+    v.setValueForMode(F.modes[0].modeId, figma.variables.createVariableAlias(V(prim)));
+    v.scopes = ['FRAME_FILL', 'SHAPE_FILL'];
+    v.setVariableCodeSyntax('WEB', css(name));
+  }
+}
+function semScopes(n) {
+  if (n.startsWith('color/text/') || /\/on-/.test(n) || /status\/(success|warning|danger)$/.test(n)) return ['TEXT_FILL', 'STROKE_COLOR', 'SHAPE_FILL'];
+  if (n.startsWith('color/border/') || n === 'color/selection/border') return ['STROKE_COLOR'];
+  return ['FRAME_FILL', 'SHAPE_FILL'];
+}
+
+/* ───────── 4. Styles ───────── */
+async function setupStyles() {
+  const ts = await figma.getLocalTextStylesAsync();
+  for (const [name, size, lh, w] of DATA.type) {
+    const s = ts.find((x) => x.name === name) || figma.createTextStyle();
+    s.name = name;
+    s.fontName = { family: FONT, style: W[w] };
+    s.fontSize = size;
+    s.lineHeight = { value: lh, unit: 'PIXELS' };
+    s.letterSpacing = { value: 0, unit: 'PIXELS' };
+    textStyles[name] = s;
+  }
+  const es = await figma.getLocalEffectStylesAsync();
+  for (const [name, e] of DATA.effects) {
+    const s = es.find((x) => x.name === name) || figma.createEffectStyle();
+    s.name = name;
+    s.effects = [{ type: 'DROP_SHADOW', color: hex(e.color, e.alpha), offset: { x: e.x, y: e.y }, radius: e.blur, spread: e.spread, visible: true, blendMode: 'NORMAL' }];
+    effectStyles[name] = s;
+  }
+}
+
+/* ───────── 5. Foundations ───────── */
+async function buildCover() {
+  const f = AL('Cover', { gap: 'space/24', pad: ['space/64'], fill: 'color/bg/default', radius: 'radius/xl', w: 1200 });
+  add(f, await T('냉장고 다이어리', 'display/lg'));
+  add(f, await T('fridge-diary · Design System v1.0', 'heading/sm', 'color/text/secondary'));
+  add(f, await T('Tokens → Styles → Components → Patterns → Screens → Prototype', 'body/lg', 'color/text/accent'));
+  const row = add(f, AL('stickers', { dir: 'H', gap: 'space/16' }));
+  for (const k of ['tofu', 'egg', 'kimchi', 'milk', 'carrot', 'apple', 'cheese']) if (assets.stickers[k]) add(row, sized(assets.stickers[k].createInstance(), 72));
+  await place('cover', null, f);
+}
+async function swatch(name, sub, varName, w = 168) {
+  const c = AL(name, { gap: 'space/8', w });
+  const r = add(c, rect('swatch', w, 72, null));
+  r.fills = [paint(varName)];
+  r.cornerRadius = 12;
+  stroke(r, 'color/border/default');
+  add(c, await T(name, 'label/sm'), { fillW: true });
+  if (sub) add(c, await T(sub, 'caption/sm', 'color/text/secondary'), { fillW: true });
+  return c;
+}
+async function buildFoundations() {
+  // Primitives
+  const prim = AL('Primitives', { gap: 'space/24' });
+  const fams = [...new Set(DATA.prims.map(([n]) => n.split('/')[0]))];
+  for (const fam of fams) {
+    const row = add(prim, AL(fam, { dir: 'H', gap: 'space/16', cross: 'MIN' }));
+    for (const [n, h] of DATA.prims.filter(([n]) => n.startsWith(fam + '/'))) add(row, await swatch(n, h, n, 120));
+  }
+  await place('foundations', '01 Primitives  (값 · 숨김 변수)', prim);
+
+  // Semantic
+  const sem = AL('Semantic', { dir: 'H', gap: 'space/16', w: 1500 });
+  sem.layoutWrap = 'WRAP';
+  bind(sem, 'counterAxisSpacing', 'space/24');
+  for (const [n, l] of DATA.sem) add(sem, await swatch(n.replace('color/', ''), '→ ' + l, n, 168));
+  await place('foundations', '02 Semantic  (역할 → Primitive Alias)', sem);
+
+  // Fridge
+  const fr = AL('Fridge Appearance', { dir: 'H', gap: 'space/16' });
+  for (const [n, p] of DATA.fridge) add(fr, await swatch(n.replace('fridge/', ''), '→ ' + p, n, 120));
+  await place('foundations', '04 Fridge Appearance', fr);
+
+  // Typography
+  const ty = AL('Typography', { gap: 'space/16' });
+  for (const [n, s, lh, w] of DATA.type) {
+    const r = add(ty, AL(n, { dir: 'H', gap: 'space/24' }));
+    const lab = add(r, await T(`${n}  ${s}/${lh} ${w}`, 'caption/sm', 'color/text/secondary'));
+    lab.resize(220, lab.height); lab.textAutoResize = 'HEIGHT';
+    add(r, await T('신선한 두부 1모 · 소비기한 D-2', n));
+  }
+  await place('foundations', '03 Typography  (Text Styles)', ty);
+
+  // Spacing / Radius / Size
+  const sp = AL('Spacing', { gap: 'space/12' });
+  for (const [n] of DATA.dims.filter(([n]) => n.startsWith('space/') && n !== 'space/0')) {
+    const r = add(sp, AL(n, { dir: 'H', gap: 'space/16' }));
+    const l = add(r, await T(n, 'caption/sm', 'color/text/secondary')); l.resize(90, l.height); l.textAutoResize = 'HEIGHT';
+    const b = add(r, rect('bar', 10, 16, 'color/action/primary')); bind(b, 'width', n);
+  }
+  await place('foundations', '03 Spacing', sp);
+  const rd = AL('Radius', { dir: 'H', gap: 'space/24' });
+  for (const [n] of DATA.dims.filter(([n]) => n.startsWith('radius/'))) {
+    const c = add(rd, AL(n, { gap: 'space/8', cross: 'CENTER' }));
+    const b = add(c, rect('shape', 72, 72, 'color/selection/bg')); radius(b, n); stroke(b, 'color/selection/border');
+    add(c, await T(n, 'caption/sm', 'color/text/secondary'));
+  }
+  await place('foundations', '03 Radius', rd);
+  const fx = AL('Effects', { dir: 'H', gap: 'space/40' });
+  for (const [n] of DATA.effects) {
+    const c = add(fx, AL(n, { gap: 'space/12', cross: 'CENTER' }));
+    const b = add(c, rect('box', 120, 80, 'color/bg/surface')); b.cornerRadius = 16; await b.setEffectStyleIdAsync(effectStyles[n].id);
+    add(c, await T(n, 'caption/sm', 'color/text/secondary'));
+  }
+  await place('foundations', '03 Effects  (Effect Styles)', fx);
+}
+
+/* ───────── 6. 그래픽 에셋 (아이콘 · 스티커 · 냉장고 렌더) ───────── */
+const assets = { icons: {}, stickers: {}, renders: {} };
+function imageFill(node, b64, mode = 'FIT') {
+  const img = figma.createImage(figma.base64Decode(b64));
+  node.fills = [{ type: 'IMAGE', imageHash: img.hash, scaleMode: mode }];
+  return node;
+}
+async function buildAssets() {
+  // 아이콘: Lucide (선 굵기 1.75) → 컴포넌트
+  const ib = AL('Icons', { dir: 'H', gap: 'space/24', w: 1200 });
+  ib.layoutWrap = 'WRAP';
+  bind(ib, 'counterAxisSpacing', 'space/24');
+  for (const [name, svg] of DATA.icons) {
+    const fr = figma.createNodeFromSvg(svg);
+    const c = figma.createComponent();
+    c.name = 'Icon/' + name;
+    c.resize(24, 24);
+    c.fills = [];
+    for (const ch of fr.children.slice()) { c.appendChild(ch); ch.constraints = { horizontal: 'SCALE', vertical: 'SCALE' }; }
+    fr.remove();
+    iconColor(c, 'color/text/primary');
+    c.description = 'Lucide · strokeWidth 1.75 · 24px';
+    add(ib, c);
+    assets.icons[name] = c;
+  }
+  // 스티커: 투명 PNG → 컴포넌트 (Ingredient/Sticker의 Asset으로 교체 가능)
+  const sb = AL('Stickers', { dir: 'H', gap: 'space/24', w: 1200 });
+  sb.layoutWrap = 'WRAP';
+  bind(sb, 'counterAxisSpacing', 'space/24');
+  for (const [name, b64] of DATA.stickers) {
+    const c = figma.createComponent();
+    c.name = 'Sticker/' + name;
+    c.resize(96, 96);
+    imageFill(c, b64);
+    c.description = '기본 스티커 · 투명 PNG';
+    add(sb, c);
+    assets.stickers[name] = c;
+  }
+  // 냉장고 3D 렌더 (Figma는 3D 엔진이 아니라서 상태별 렌더 이미지로 표현)
+  const rb = AL('Fridge Renders', { dir: 'H', gap: 'space/24' });
+  for (const [name, b64, w, h] of DATA.renders) {
+    const c = figma.createComponent();
+    c.name = 'Render/' + name;
+    c.resize(w, h);
+    imageFill(c, b64, 'FILL');
+    c.description = '앱 웹 화면에서 캡처한 3D 렌더 (실제 3D는 React Three Fiber)';
+    add(rb, c);
+    assets.renders[name] = c;
+  }
+  await place('assets', '아이콘 · Lucide 1.75', ib);
+  await place('assets', '스티커 · 기본 31종', sb);
+  await place('assets', '냉장고 렌더 (상태별)', rb);
+}
+function icon(name, size = 24, color = 'color/text/primary') {
+  const i = assets.icons[name].createInstance();
+  i.resize(size, size);
+  iconColor(i, color);
+  return i;
+}
+
+/* ───────── 7. 컴포넌트 ───────── */
+const C = {};
+function combine(comps, name, o = {}) {
+  const page = figma.currentPage;
+  const set = figma.combineAsVariants(comps, page);
+  set.name = name;
+  set.layoutMode = o.dir === 'V' ? 'VERTICAL' : 'HORIZONTAL';
+  set.layoutWrap = o.dir === 'V' ? 'NO_WRAP' : 'WRAP';
+  set.itemSpacing = 24;
+  if (o.dir !== 'V') set.counterAxisSpacing = 24;
+  set.paddingTop = set.paddingBottom = set.paddingLeft = set.paddingRight = 32;
+  if (o.dir === 'V') { set.counterAxisSizingMode = 'FIXED'; set.resize(o.w || 1200, set.height); set.primaryAxisSizingMode = 'AUTO'; }
+  else { set.primaryAxisSizingMode = 'FIXED'; set.resize(o.w || 1200, set.height); set.counterAxisSizingMode = 'AUTO'; }
+  set.fills = [paint('color/bg/default')];
+  set.strokes = [{ type: 'SOLID', color: hex('#9747FF') }];
+  set.dashPattern = [6, 4];
+  set.cornerRadius = 16;
+  if (o.desc) set.description = o.desc;
+  return set;
+}
+function comp(name, frame) {
+  const c = figma.createComponentFromNode(frame);
+  c.name = name;
+  return c;
+}
+/** 속성 연결: Text · Boolean · Instance swap */
+function propText(set, label, def, match) {
+  const key = set.addComponentProperty(label, 'TEXT', def);
+  for (const v of set.children) for (const n of v.findAll((x) => x.type === 'TEXT' && x.name === match)) n.componentPropertyReferences = Object.assign({}, n.componentPropertyReferences, { characters: key });
+  return key;
+}
+function propBool(set, label, def, match) {
+  const key = set.addComponentProperty(label, 'BOOLEAN', def);
+  for (const v of set.children) for (const n of v.findAll((x) => x.name === match)) n.componentPropertyReferences = Object.assign({}, n.componentPropertyReferences, { visible: key });
+  return key;
+}
+function propSwap(set, label, defComp, match, preferred) {
+  const key = set.addComponentProperty(label, 'INSTANCE_SWAP', defComp.id, preferred ? { preferredValues: preferred.map((c) => ({ type: 'COMPONENT', key: c.key })) } : undefined);
+  for (const v of set.children) for (const n of v.findAll((x) => x.type === 'INSTANCE' && x.name === match)) n.componentPropertyReferences = Object.assign({}, n.componentPropertyReferences, { mainComponent: key });
+  return key;
+}
+const iconList = () => Object.values(assets.icons);
+
+async function buildButton() {
+  const comps = [];
+  const types = { Primary: ['color/action/primary', 'color/action/on-primary'], Secondary: ['color/action/secondary', 'color/action/on-secondary'], Ghost: ['color/action/ghost', 'color/text/primary'], Danger: ['color/action/ghost', 'color/text/danger'] };
+  const sizes = { SM: ['size/button/sm', 'label/md', 16, 'radius/md'], MD: ['size/button/md', 'label/md', 20, 'radius/control'], LG: ['size/button/lg', 'title/md', 20, 'radius/control'] };
+  for (const [ty, [bg, fg]] of Object.entries(types)) for (const [sz, [h, ts, is, rv]] of Object.entries(sizes)) for (const st of ['Default', 'Pressed', 'Disabled']) {
+    const f = AL('b', { dir: 'H', gap: 'space/8', pad: [null, sz === 'SM' ? 'space/12' : 'space/20'], fill: ty === 'Primary' && st === 'Pressed' ? 'color/action/primary-pressed' : bg, radius: rv, hVar: h, main: 'CENTER' });
+    f.counterAxisSizingMode = 'FIXED';
+    const ic = add(f, icon('plus', is, fg)); ic.name = 'Icon';
+    add(f, await T('버튼', ts, fg, { name: 'Label' }));
+    if (st === 'Disabled') f.opacity = 0.4;
+    if (st === 'Pressed' && ty !== 'Primary') f.opacity = 0.85;
+    comps.push(comp(`Type=${ty}, Size=${sz}, State=${st}`, f));
+  }
+  const set = combine(comps, 'Button', { desc: '주요 버튼. 화면에서는 가로 Fill container로 써요. Disabled = 투명도 40%, Pressed = primary-pressed 또는 85%.' });
+  propText(set, 'Label', '버튼', 'Label');
+  propBool(set, 'Show icon', false, 'Icon');
+  propSwap(set, 'Icon', assets.icons['plus'], 'Icon', iconList());
+  C.Button = set;
+  return set;
+}
+async function buildTextField() {
+  const comps = [];
+  for (const st of ['Default', 'Focused', 'Error', 'Disabled']) {
+    const f = AL('f', { gap: 'space/6', w: 320 });
+    add(f, await T('이름', 'label/sm', 'color/text/secondary', { name: 'Label' }));
+    const box = add(f, AL('Box', { dir: 'H', gap: 'space/8', pad: [null, 'space/16'], fill: 'color/bg/default', radius: 'radius/md', hVar: 'size/field', stroke: st === 'Default' || st === 'Disabled' ? 'color/border/default' : st === 'Focused' ? 'color/selection/border' : 'color/status/danger', strokeW: st === 'Default' || st === 'Disabled' ? 'stroke/default' : 'stroke/emphasis' }), { fillW: true });
+    box.counterAxisSizingMode = 'FIXED';
+    const v = add(box, await T('두부', 'body/lg', 'color/text/primary', { name: 'Value' }), { grow: true });
+    v.textAutoResize = 'HEIGHT';
+    const err = add(f, await T('이름을 입력해 주세요', 'caption/sm', 'color/text/danger', { name: 'Error' }));
+    err.visible = st === 'Error';
+    if (st === 'Disabled') f.opacity = 0.4;
+    comps.push(comp(`State=${st}`, f));
+  }
+  const set = combine(comps, 'TextField', { desc: 'Label + 입력 상자. 화면에서는 Fill container. Error 문구는 Error 상태에서만 보여요.' });
+  propText(set, 'Label', '이름', 'Label');
+  propText(set, 'Value', '두부', 'Value');
+  propText(set, 'Error text', '이름을 입력해 주세요', 'Error');
+  C.TextField = set;
+}
+async function buildChip() {
+  const comps = [];
+  for (const st of ['Default', 'Selected']) {
+    const on = st === 'Selected';
+    const f = AL('c', { dir: 'H', gap: 'space/6', pad: [null, 'space/12'], fill: on ? 'color/selection/bg' : 'color/bg/default', radius: 'radius/full', hVar: 'size/chip', stroke: on ? 'color/selection/border' : 'color/border/default' });
+    f.counterAxisSizingMode = 'FIXED';
+    const d = add(f, figma.createEllipse()); d.name = 'Dot'; d.resize(9, 9); fill(d, 'color/action/primary');
+    add(f, await T('냉장실 1칸', on ? 'label/md' : 'label/base', on ? 'color/text/accent' : 'color/text/primary', { name: 'Label' }));
+    const x = add(f, icon('x', 16, on ? 'color/text/accent' : 'color/text/secondary')); x.name = 'Remove';
+    comps.push(comp(`State=${st}`, f));
+  }
+  const set = combine(comps, 'Chip', { desc: '선택 상태 = 연한 accent 바탕 + accent 테두리·글자. Remove를 켜면 지울 수 있는 칩.' });
+  propText(set, 'Label', '냉장실 1칸', 'Label');
+  propBool(set, 'Dot', false, 'Dot');
+  propBool(set, 'Remove', false, 'Remove');
+  C.Chip = set;
+}
+async function buildSegmented() {
+  const comps = [];
+  for (const on of [false, true]) {
+    const f = AL('s', { dir: 'H', main: 'CENTER', pad: [null, 'space/12'], fill: on ? 'color/selection/bg' : null, radius: 'radius/full' });
+    f.resize(110, 36); f.counterAxisSizingMode = 'FIXED';
+    add(f, await T('전체 보유', on ? 'label/md' : 'body/md', on ? 'color/text/accent' : 'color/text/secondary', { name: 'Label' }));
+    comps.push(comp(`Selected=${on}`, f));
+  }
+  const item = combine(comps, 'Segmented/Item', { w: 400 });
+  propText(item, 'Label', '전체 보유', 'Label');
+  C.SegItem = item;
+  const comps2 = [];
+  for (const i of [0, 1, 2]) {
+    const f = AL('seg', { dir: 'H', pad: ['space/2'], fill: 'color/bg/surface', radius: 'radius/full', w: 362 });
+    f.paddingTop = f.paddingBottom = f.paddingLeft = f.paddingRight = 3;
+    ['고른 재료', '전체 보유', '임박 재료'].forEach((l, k) => { const it = add(f, inst(item, { Selected: String(k === i) }, { Label: l }), { grow: true }); it.name = 'Item ' + (k + 1); });
+    comps2.push(comp(`Selected=${i + 1}`, f));
+  }
+  C.Segmented = combine(comps2, 'Segmented', { dir: 'V', w: 440, desc: '3개 선택지. 화면에서는 Fill container.' });
+}
+async function buildStatus() {
+  const comps = [];
+  const kinds = { Normal: ['color/bg/surface', 'color/text/secondary', 'D-12', false], Soon: ['color/status/danger-bg', 'color/status/danger', 'D-2', true], Expired: ['color/status/danger-bg', 'color/status/danger', '3일 지남', true], Unknown: [null, 'color/text/secondary', '기한 없음', false] };
+  for (const [k, [bg, fg, label, warn]] of Object.entries(kinds)) {
+    const f = AL('e', { dir: 'H', gap: 'space/2', pad: [null, bg ? 'space/8' : null], fill: bg, radius: 'radius/full', hVar: 'size/pill' });
+    f.counterAxisSizingMode = 'FIXED';
+    if (warn) { const i = add(f, icon('triangle-alert', 12, fg)); i.name = 'Icon'; }
+    add(f, await T(label, warn ? 'caption/strong' : 'caption/sm', fg, { name: 'Label' }));
+    comps.push(comp(`State=${k}`, f));
+  }
+  const set = combine(comps, 'Status/Expiration', { desc: '색만으로 구분하지 않게 아이콘 + 글자. 임박(Soon)·지남(Expired)은 경고 아이콘.' });
+  propText(set, 'Label', 'D-2', 'Label');
+  C.Expiry = set;
+
+  const comps2 = [];
+  const needs = { Have: ['color/status/success-bg', 'color/status/success', '있음'], Short: ['color/status/danger-bg', 'color/status/danger', '수량 부족'], Check: ['color/status/warning-bg', 'color/status/warning', '단위 확인'], Missing: ['color/status/danger-bg', 'color/status/danger', '없음'], Seasoning: ['color/status/success-bg', 'color/status/success', '양념'] };
+  for (const [k, [bg, fg, label]] of Object.entries(needs)) {
+    const f = AL('n', { dir: 'H', pad: [null, 'space/8'], fill: bg, radius: 'radius/full', hVar: 'size/pill' });
+    f.counterAxisSizingMode = 'FIXED';
+    add(f, await T(label, 'caption/strong', fg, { name: 'Label' }));
+    comps2.push(comp(`Need=${k}`, f));
+  }
+  C.Need = combine(comps2, 'Status/Need', { desc: '레시피 재료 상태' });
+}
+async function buildToggle() {
+  const comps = [];
+  for (const on of [true, false]) {
+    const f = AL('t', { dir: 'H', pad: ['space/2'], fill: on ? 'color/action/primary' : 'color/border/default', radius: 'radius/full', main: on ? 'MAX' : 'MIN' });
+    f.resize(51, 31); f.primaryAxisSizingMode = 'FIXED'; f.counterAxisSizingMode = 'FIXED';
+    const k = add(f, figma.createEllipse()); k.name = 'Knob'; k.resize(27, 27); fill(k, 'color/action/on-primary');
+    await k.setEffectStyleIdAsync(effectStyles['shadow/sticker'].id);
+    comps.push(comp(`On=${on}`, f));
+  }
+  C.Toggle = combine(comps, 'Toggle', { w: 300 });
+}
+async function buildRow() {
+  const comps = [];
+  for (const ty of ['Default', 'Value', 'Toggle', 'Danger']) {
+    const f = AL('r', { dir: 'H', gap: 'space/12', pad: [null, 'space/16'], fill: 'color/bg/surface', hVar: 'size/row', w: 362 });
+    f.counterAxisSizingMode = 'FIXED';
+    const ic = add(f, icon('list', 20, ty === 'Danger' ? 'color/text/danger' : 'color/text/secondary')); ic.name = 'Icon';
+    const l = add(f, await T('전체 재고 목록', 'body/base', ty === 'Danger' ? 'color/text/danger' : 'color/text/primary', { name: 'Label' }), { grow: true }); l.textAutoResize = 'HEIGHT';
+    if (ty === 'Value') add(f, await T('14개', 'body/md', 'color/text/secondary', { name: 'Value' }));
+    if (ty === 'Toggle') { const t = add(f, inst(C.Toggle, { On: 'true' })); t.name = 'Toggle'; }
+    else { const ch = add(f, icon('chevron-right', 16, 'color/text/secondary')); ch.name = 'Chevron'; }
+    const dv = add(f, rect('Divider', 362, 1, 'color/border/default'));
+    dv.layoutPositioning = 'ABSOLUTE'; dv.x = 0; dv.y = 49; dv.constraints = { horizontal: 'STRETCH', vertical: 'MAX' };
+    comps.push(comp(`Type=${ty}`, f));
+  }
+  const set = combine(comps, 'List/Row', { dir: 'V', w: 440, desc: '설정·목록 한 줄. 묶음 안에서 마지막 줄은 Divider를 꺼요.' });
+  propText(set, 'Label', '전체 재고 목록', 'Label');
+  propText(set, 'Value', '14개', 'Value');
+  propBool(set, 'Show icon', true, 'Icon');
+  propBool(set, 'Divider', true, 'Divider');
+  propSwap(set, 'Icon', assets.icons['list'], 'Icon', iconList());
+  C.Row = set;
+}
+async function buildTopBar() {
+  const comps = [];
+  for (const ty of ['Back', 'Title']) {
+    const f = AL('top', { dir: 'H', pad: [null, 'space/8'], fill: 'color/bg/default', hVar: 'size/topbar', w: 402 });
+    f.counterAxisSizingMode = 'FIXED';
+    const L = add(f, AL('Left', { dir: 'H' })); L.resize(88, 44); L.primaryAxisSizingMode = 'FIXED';
+    if (ty === 'Back') { const b = add(L, AL('Back', { dir: 'H', main: 'CENTER' })); b.resize(44, 44); b.primaryAxisSizingMode = b.counterAxisSizingMode = 'FIXED'; add(b, icon('chevron-left', 24)); }
+    const mid = add(f, AL('Center', { dir: 'H', main: 'CENTER' }), { grow: true });
+    add(mid, await T('재료 넣기', 'title/md', 'color/text/primary', { name: 'Title' }));
+    const R = add(f, AL('Right', { dir: 'H', main: 'MAX' })); R.resize(88, 44); R.primaryAxisSizingMode = 'FIXED';
+    const rb = add(R, AL('Action', { dir: 'H', pad: [null, 'space/8'], main: 'CENTER' })); rb.resize(60, 44); rb.counterAxisSizingMode = 'FIXED';
+    add(rb, await T('저장', 'body/lg', 'color/text/accent', { name: 'Action label' }));
+    comps.push(comp(`Type=${ty}`, f));
+  }
+  const set = combine(comps, 'TopBar', { dir: 'V', w: 480, desc: '상단바 52. 안전 영역(상태 표시줄)은 화면 프레임 padding으로 처리해요.' });
+  propText(set, 'Title', '재료 넣기', 'Title');
+  propText(set, 'Action', '저장', 'Action label');
+  propBool(set, 'Show action', true, 'Action');
+  C.TopBar = set;
+}
+const TABS = [['Fridge', 'refrigerator', '냉장고'], ['Recipes', 'chef-hat', '레시피'], ['Shopping', 'shopping-basket', '장보기'], ['Library', 'book-heart', '보관함']];
+async function buildNav() {
+  const comps = [];
+  for (const on of [true, false]) {
+    const f = AL('tab', { gap: 'space/2', cross: 'CENTER', pad: ['space/6', null] });
+    f.resize(72, 52); f.counterAxisSizingMode = 'FIXED';
+    const i = add(f, icon('refrigerator', 24, on ? 'color/text/accent' : 'color/text/secondary')); i.name = 'Icon';
+    add(f, await T('냉장고', on ? 'caption/strong' : 'caption/xs', on ? 'color/text/accent' : 'color/text/secondary', { name: 'Label' }));
+    comps.push(comp(`Active=${on}`, f));
+  }
+  const item = combine(comps, 'Navigation/TabItem', { w: 300 });
+  propText(item, 'Label', '냉장고', 'Label');
+  propSwap(item, 'Icon', assets.icons['refrigerator'], 'Icon', TABS.map(([, ic]) => assets.icons[ic]));
+  C.TabItem = item;
+  const comps2 = [];
+  for (const [act] of TABS) {
+    const f = AL('nav', { dir: 'H', main: 'SPACE_BETWEEN', pad: ['space/4', 'space/16', 'space/24', 'space/16'], fill: 'color/bg/default', w: 402 });
+    for (const [k, ic, label] of TABS) {
+      const t = add(f, inst(item, { Active: String(k === act) }, { Label: label }));
+      t.name = k;
+      const sw = Object.keys(t.componentProperties).find((x) => x.startsWith('Icon#'));
+      t.setProperties({ [sw]: assets.icons[ic].id });
+      iconColor(t, k === act ? 'color/text/accent' : 'color/text/secondary');
+    }
+    const top = add(f, rect('Border', 402, 1, 'color/border/default'));
+    top.layoutPositioning = 'ABSOLUTE'; top.x = 0; top.y = 0; top.constraints = { horizontal: 'STRETCH', vertical: 'MIN' };
+    comps2.push(comp(`Active=${act}`, f));
+  }
+  C.Nav = combine(comps2, 'Navigation/Bottom', { dir: 'V', w: 480, desc: '하단 탭 4개. 홈 인디케이터만큼 아래 padding 24.' });
+}
+async function buildFabToast() {
+  const f = AL('fab', { dir: 'H', main: 'CENTER', fill: 'color/action/primary', radius: 'radius/full', wVar: 'size/fab', hVar: 'size/fab' });
+  f.primaryAxisSizingMode = f.counterAxisSizingMode = 'FIXED';
+  add(f, icon('plus', 26, 'color/action/on-primary'));
+  const c = comp('FAB', f);
+  await c.setEffectStyleIdAsync(effectStyles['shadow/overlay'].id);
+  c.description = '오른쪽 아래 + 버튼 (재료 넣기). 화면에서 Absolute position, 오른쪽·아래 16.';
+  figma.currentPage.appendChild(c);
+  C.Fab = c;
+
+  const comps = [];
+  for (const undo of [true, false]) {
+    const t = AL('toast', { dir: 'H', gap: 'space/12', pad: [null, undo ? 'space/6' : 'space/16', null, 'space/16'], fill: 'color/bg/inverse', radius: 'radius/md' });
+    t.resize(200, 44); t.counterAxisSizingMode = 'FIXED';
+    add(t, await T('재고에서 뺐어요', 'body/md', 'color/text/inverse', { name: 'Message' }));
+    if (undo) { const b = add(t, AL('Undo', { dir: 'H', pad: [null, 'space/8'] })); b.resize(80, 44); b.counterAxisSizingMode = 'FIXED'; add(b, await T('되돌리기', 'label/md', 'color/text/inverse-accent')); }
+    comps.push(comp(`Undo=${undo}`, t));
+  }
+  const set = combine(comps, 'Toast', { w: 520, desc: '되돌리기 알림. 하단 탭 위 96에 가운데 정렬.' });
+  propText(set, 'Message', '재고에서 뺐어요', 'Message');
+  C.Toast = set;
+}
+const STICKERS = () => Object.values(assets.stickers);
+async function buildSticker() {
+  const comps = [];
+  for (const st of ['Default', 'Selected', 'Dragging']) {
+    const f = AL('st', { dir: 'H', main: 'CENTER' });
+    f.resize(72, 72); f.primaryAxisSizingMode = f.counterAxisSizingMode = 'FIXED';
+    const a = add(f, sized(assets.stickers['tofu'].createInstance(), st === 'Dragging' ? 72 : 64)); a.name = 'Asset';
+    if (st === 'Dragging') { await a.setEffectStyleIdAsync(effectStyles['shadow/overlay'].id); a.rotation = -6; }
+    if (st === 'Selected') {
+      const ring = add(f, figma.createEllipse()); ring.name = 'Ring'; ring.resize(72, 72); ring.fills = []; stroke(ring, 'color/selection/border', 'stroke/emphasis'); ring.dashPattern = [4, 4];
+      ring.layoutPositioning = 'ABSOLUTE'; ring.x = 0; ring.y = 0;
+      const b = add(f, AL('Check', { dir: 'H', main: 'CENTER', fill: 'color/action/primary', radius: 'radius/full' })); b.resize(20, 20); b.primaryAxisSizingMode = b.counterAxisSizingMode = 'FIXED';
+      add(b, icon('check', 12, 'color/action/on-primary'));
+      b.layoutPositioning = 'ABSOLUTE'; b.x = 52; b.y = 0;
+    }
+    const e = add(f, figma.createEllipse()); e.name = 'Expiry dot'; e.resize(12, 12); fill(e, 'color/status/danger'); stroke(e, 'color/bg/default', 'stroke/emphasis');
+    e.layoutPositioning = 'ABSOLUTE'; e.x = 2; e.y = 2;
+    comps.push(comp(`State=${st}`, f));
+  }
+  const set = combine(comps, 'Ingredient/Sticker', { w: 400, desc: '3D 공간에 놓이는 2D 스티커. Asset을 바꿔 재료를 정해요. Selected = 고르기 모드에서 바구니에 담긴 상태.' });
+  propSwap(set, 'Asset', assets.stickers['tofu'], 'Asset', STICKERS());
+  propBool(set, 'Expiry dot', false, 'Expiry dot');
+  C.Sticker = set;
+}
+async function buildLotRow() {
+  const comps = [];
+  for (const st of ['Default', 'Selected']) for (const picked of [false, true]) {
+    const on = st === 'Selected';
+    const f = AL('lot', { dir: 'H', gap: 'space/12', pad: [null, 'space/12'], fill: on ? 'color/selection/bg' : null, radius: 'radius/md', w: 362 });
+    f.resize(362, 60); f.counterAxisSizingMode = 'FIXED';
+    const pic = add(f, AL('Sticker', { dir: 'H' })); pic.resize(42, 42); pic.primaryAxisSizingMode = pic.counterAxisSizingMode = 'FIXED';
+    const a = add(pic, sized(assets.stickers['tofu'].createInstance(), 42)); a.name = 'Asset';
+    if (picked) {
+      const b = add(pic, AL('Picked', { dir: 'H', main: 'CENTER', fill: 'color/action/primary', radius: 'radius/full' })); b.resize(18, 18); b.primaryAxisSizingMode = b.counterAxisSizingMode = 'FIXED';
+      add(b, icon('check', 12, 'color/action/on-primary'));
+      b.layoutPositioning = 'ABSOLUTE'; b.x = 28; b.y = -4;
+    }
+    const mid = add(f, AL('Text', { gap: 'space/2' }), { grow: true });
+    add(mid, await T('두부', 'label/md', on ? 'color/text/accent' : 'color/text/primary', { name: 'Name' }));
+    add(mid, await T('1모 · 냉장실 · 가운데 선반', 'caption/sm', 'color/text/secondary', { name: 'Meta' }));
+    const ex = add(f, inst(C.Expiry, { State: 'Soon' })); ex.name = 'Expiration';
+    if (!on) { const dv = add(f, rect('Divider', 362, 1, 'color/border/default')); dv.layoutPositioning = 'ABSOLUTE'; dv.x = 0; dv.y = 59; dv.constraints = { horizontal: 'STRETCH', vertical: 'MAX' }; }
+    comps.push(comp(`State=${st}, Picked=${picked}`, f));
+  }
+  const set = combine(comps, 'Ingredient/Card', { w: 820, desc: '재고 한 줄 (목록 · 칸 패널 공용). 이름 · 수량 · 위치 · 소비기한.' });
+  propText(set, 'Name', '두부', 'Name');
+  propText(set, 'Meta', '1모 · 냉장실 · 가운데 선반', 'Meta');
+  propSwap(set, 'Asset', assets.stickers['tofu'], 'Asset', STICKERS());
+  C.Lot = set;
+}
+async function buildRecipeCard() {
+  const comps = [];
+  for (const m of ['Ready', 'Missing']) {
+    const f = AL('rc', { dir: 'H', gap: 'space/12', pad: ['space/12'], fill: 'color/bg/surface', radius: 'radius/lg', w: 362 });
+    const th = add(f, AL('Image', { dir: 'H', main: 'CENTER', fill: m === 'Ready' ? 'fridge/body/butter' : 'fridge/body/cherry', radius: 'radius/control', wVar: 'size/sticker/card', hVar: 'size/sticker/card' }));
+    th.primaryAxisSizingMode = th.counterAxisSizingMode = 'FIXED';
+    const a = add(th, sized(assets.stickers[m === 'Ready' ? 'egg' : 'kimchi'].createInstance(), 52)); a.name = 'Image asset';
+    const t = add(f, AL('Text', { gap: 'space/2' }), { grow: true });
+    add(t, await T(m === 'Ready' ? '달걀말이' : '김치찌개', 'heading/sm', 'color/text/primary', { name: 'Title' }));
+    const meta = add(t, AL('Meta', { dir: 'H', gap: 'space/4' }));
+    add(meta, icon('clock', 13, 'color/text/secondary'));
+    add(meta, await T(m === 'Ready' ? '15분 · 쉬움 · 2인분' : '30분 · 쉬움 · 2인분', 'caption/sm', 'color/text/secondary', { name: 'Time' }));
+    const match = add(t, AL('Match', { dir: 'H', gap: 'space/4' }));
+    add(match, await T('고른 재료 1/1', 'caption/strong', 'color/text/accent', { name: 'Selected match' }));
+    add(match, await T(m === 'Ready' ? '· 필수 재료 3/3 있음' : '· 필수 재료 1/5 있음', 'caption/sm', 'color/text/primary', { name: 'Required' }));
+    add(t, await T(m === 'Ready' ? '지금 바로 만들 수 있어요' : '김치(확인) · 돼지고기 · 양파 · 마늘', m === 'Ready' ? 'caption/strong' : 'caption/sm', m === 'Ready' ? 'color/text/accent' : 'color/text/danger', { name: 'Missing' }));
+    comps.push(comp(`Match=${m}`, f));
+  }
+  const set = combine(comps, 'Recipe/Card', { w: 820, desc: '레시피 결과 카드. 사진 대신 재료 스티커 + 색 바탕.' });
+  propText(set, 'Title', '달걀말이', 'Title');
+  propText(set, 'Time', '15분 · 쉬움 · 2인분', 'Time');
+  propText(set, 'Missing', '지금 바로 만들 수 있어요', 'Missing');
+  propBool(set, 'Selected match', true, 'Selected match');
+  propSwap(set, 'Image', assets.stickers['egg'], 'Image asset', STICKERS());
+  C.RecipeCard = set;
+}
+async function buildBasket() {
+  const comps = [];
+  for (const st of ['Empty', 'Filled']) {
+    const f = AL('basket', { gap: 'space/12', w: 362 });
+    add(f, await T(st === 'Filled' ? '요리 바구니 · 3' : '요리 바구니', 'label/sm', 'color/text/secondary', { name: 'Count' }));
+    if (st === 'Filled') {
+      const chips = add(f, AL('Chips', { dir: 'H', gap: 'space/6' }), { fillW: true });
+      chips.layoutWrap = 'WRAP'; bind(chips, 'counterAxisSpacing', 'space/6');
+      for (const l of ['두부', '대파', '김치']) { const c = add(chips, inst(C.Chip, { State: 'Selected' }, { Label: l, Remove: true })); c.name = l; }
+    }
+    const btns = add(f, AL('Actions', { dir: 'H', gap: 'space/8' }), { fillW: true });
+    for (const [l, ic] of [['냉장고에서 고르기', 'refrigerator'], ['목록에서 고르기', 'list']]) {
+      const b = add(btns, inst(C.Button, { Type: 'Ghost', Size: 'SM', State: 'Default' }, { Label: l, 'Show icon': true }), { grow: true });
+      const sw = Object.keys(b.componentProperties).find((x) => x.startsWith('Icon#'));
+      b.setProperties({ [sw]: assets.icons[ic].id });
+    }
+    comps.push(comp(`State=${st}`, f));
+  }
+  C.Basket = combine(comps, 'Recipe/Basket', { w: 820, desc: '요리 바구니: 고른 재료 칩(지우기 가능) + 고르기 버튼.' });
+}
+async function buildBottomBar() {
+  const f = AL('bb', { gap: 'space/6', pad: ['space/12', 'space/20', 'space/24', 'space/20'], fill: 'color/bg/default', w: 402 });
+  add(f, inst(C.Button, { Type: 'Primary', Size: 'LG', State: 'Default' }, { Label: '저장' }), { fillW: true });
+  const c = comp('BottomBar', f);
+  c.description = '하단 고정 버튼 자리. 키보드가 올라와도 따라 올라가지 않아요.';
+  figma.currentPage.appendChild(c);
+  C.BottomBar = c;
+}
+async function buildViewport() {
+  const comps = [];
+  for (const st of ['Closed', 'Open', 'Loading', 'Error']) {
+    const f = AL('vp', { gap: 'space/12', main: 'CENTER', cross: 'CENTER', fill: 'color/bg/canvas', w: 402 });
+    f.resize(402, 540); f.primaryAxisSizingMode = 'FIXED';
+    if (st === 'Closed' || st === 'Open') {
+      const r = add(f, assets.renders[st === 'Closed' ? 'closed' : 'open'].createInstance()); r.name = 'Render';
+      const s = 500 / r.height; r.resize(r.width * s, 500);
+    } else if (st === 'Loading') {
+      const sp = add(f, figma.createEllipse()); sp.name = 'Spinner'; sp.resize(32, 32); sp.fills = []; stroke(sp, 'color/action/primary', 'stroke/sticker'); sp.arcData = { startingAngle: 0, endingAngle: 4.5, innerRadius: 1 };
+    } else {
+      add(f, icon('triangle-alert', 32, 'color/text/danger'));
+      add(f, await T('냉장고를 불러오지 못했어요', 'label/md'));
+      add(f, inst(C.Button, { Type: 'Ghost', Size: 'SM', State: 'Default' }, { Label: '다시 시도' }));
+    }
+    comps.push(comp(`State=${st}`, f));
+  }
+  C.Viewport = combine(comps, 'Fridge/Viewport', { w: 1760, desc: '3D 영역 자리. 실제 3D(React Three Fiber)는 개발에서 구현하고, Figma는 상태별 렌더 이미지로 표현해요.' });
+}
+async function buildZonePanel() {
+  const f = AL('panel', { gap: 'space/8', pad: ['space/12', 'space/20'], fill: 'color/bg/default', w: 402 });
+  const head = add(f, AL('Head', { dir: 'H', gap: 'space/8' }), { fillW: true });
+  add(head, await T('위 선반', 'heading/sm', 'color/text/primary', { name: 'Zone' }));
+  const n = add(head, await T('1개', 'caption/sm', 'color/text/secondary', { name: 'Count' }), { grow: true }); n.textAutoResize = 'HEIGHT';
+  add(head, icon('chevron-down', 20, 'color/text/secondary'));
+  add(f, inst(C.Lot, { State: 'Default', Picked: 'false' }, { Name: '소시지', Meta: '6개 · 가운데' }), { fillW: true });
+  const c = comp('Fridge/ZonePanel', f);
+  c.description = '바텀시트 대신 쓰는 하단 고정 칸 패널 (선반 확대 화면). 접기/펼치기는 화살표.';
+  figma.currentPage.appendChild(c);
+  C.ZonePanel = c;
+}
+async function buildEmpty() {
+  const f = AL('empty', { gap: 'space/12', cross: 'CENTER', pad: ['space/40', 'space/20'], w: 362 });
+  const i = add(f, icon('search', 32, 'color/text/secondary')); i.name = 'Icon';
+  add(f, await T('맞는 레시피가 없어요', 'heading/sm', 'color/text/primary', { name: 'Title', center: true }));
+  const d = add(f, await T('조건을 조금 풀어 볼까요', 'body/md', 'color/text/secondary', { name: 'Description', center: true })); d.visible = false;
+  add(f, inst(C.Button, { Type: 'Ghost', Size: 'SM', State: 'Default' }, { Label: '없는 재료도 포함' }), { fillW: false });
+  const c = comp('Type=Default', f);
+  figma.currentPage.appendChild(c);
+  const set = figma.combineAsVariants([c], figma.currentPage);
+  set.name = 'EmptyState';
+  set.layoutMode = 'HORIZONTAL'; set.paddingTop = set.paddingBottom = set.paddingLeft = set.paddingRight = 32; set.primaryAxisSizingMode = 'AUTO'; set.counterAxisSizingMode = 'AUTO';
+  set.fills = [paint('color/bg/default')]; set.strokes = [{ type: 'SOLID', color: hex('#9747FF') }]; set.dashPattern = [6, 4]; set.cornerRadius = 16;
+  propText(set, 'Title', '맞는 레시피가 없어요', 'Title');
+  propText(set, 'Description', '조건을 조금 풀어 볼까요', 'Description');
+  propBool(set, 'Show description', false, 'Description');
+  propSwap(set, 'Icon', assets.icons['search'], 'Icon', iconList());
+  set.description = '빈 상태 · 오류. 화면 규칙상 설명 문장은 기본으로 꺼 둬요.';
+  C.Empty = set;
+}
+async function buildQty() {
+  const f = AL('qty', { dir: 'H', gap: 'space/12', w: 362 });
+  const btn = async (ic) => { const b = AL(ic, { dir: 'H', main: 'CENTER', fill: 'color/bg/surface', radius: 'radius/full', wVar: 'size/button/md', hVar: 'size/button/md' }); b.primaryAxisSizingMode = b.counterAxisSizingMode = 'FIXED'; add(b, icon(ic, 20)); return b; };
+  add(f, await btn('minus'));
+  const mid = add(f, AL('Value', { dir: 'H', gap: 'space/8', main: 'CENTER', pad: ['space/8', null] }), { grow: true });
+  add(mid, await T('1', 'display/lg', 'color/text/primary', { name: 'Qty' }));
+  add(mid, await T('모', 'body/lg', 'color/text/secondary', { name: 'Unit' }));
+  add(f, await btn('plus'));
+  const ln = add(mid, rect('Underline', 200, 2, 'color/selection/border')); ln.layoutPositioning = 'ABSOLUTE';
+  ln.x = 0; ln.y = mid.height - 2; ln.resize(mid.width, 2); ln.constraints = { horizontal: 'STRETCH', vertical: 'MAX' };
+  const c = comp('QtyStepper', f);
+  figma.currentPage.appendChild(c);
+  c.description = '수량 입력: − 값 + (g·ml는 50씩, 나머지는 1씩)';
+  C.Qty = c;
+}
+
+async function buildComponents() {
+  await figma.setCurrentPageAsync(pageOf.components);
+  const order = [
+    ['Button', buildButton], ['TextField', buildTextField], ['Chip', buildChip], ['Segmented', buildSegmented], ['Status', buildStatus], ['Toggle', buildToggle],
+    ['List/Row', buildRow], ['TopBar', buildTopBar], ['Navigation', buildNav], ['FAB · Toast', buildFabToast], ['Ingredient/Sticker', buildSticker],
+    ['Ingredient/Card', buildLotRow], ['Recipe/Card', buildRecipeCard], ['Recipe/Basket', buildBasket], ['BottomBar', buildBottomBar], ['Fridge/Viewport', buildViewport],
+    ['Fridge/ZonePanel', buildZonePanel], ['EmptyState', buildEmpty], ['QtyStepper', buildQty],
+  ];
+  for (const [title, fn] of order) {
+    const before = new Set(figma.currentPage.children.map((n) => n.id));
+    await fn();
+    const made = figma.currentPage.children.filter((n) => !before.has(n.id) && n.type !== 'SECTION');
+    for (let i = 0; i < made.length; i++) await place('components', i === 0 ? title : null, made[i], 80);
+  }
+}
+
+/* ───────── 8. 예시 화면 (402 × 874) ───────── */
+function screen(name) {
+  const f = AL(name, { fill: 'color/bg/default', w: 402 });
+  f.resize(402, 874); f.primaryAxisSizingMode = 'FIXED'; f.clipsContent = true;
+  f.paddingTop = 54; // 상태 표시줄 (Safe area)
+  return f;
+}
+function scroller(parent, gap = 'space/16') {
+  const s = add(parent, AL('Content', { gap, pad: ['space/8', 'space/20', 'space/24', 'space/20'] }), { fillW: true, fillH: true });
+  s.clipsContent = true;
+  s.overflowDirection = 'VERTICAL';
+  return s;
+}
+async function header(parent, title, sub, icons) {
+  const h = add(parent, AL('Header', { dir: 'H', gap: 'space/8', pad: ['space/8', 'space/12', 'space/8', 'space/20'] }), { fillW: true });
+  const t = add(h, AL('Title', { gap: 'space/2' }), { grow: true });
+  add(t, await T(title, 'heading/lg'));
+  if (sub) add(t, await T(sub, 'caption/strong', 'color/text/secondary'));
+  for (const ic of icons || []) { const b = add(h, AL(ic, { dir: 'H', main: 'CENTER' })); b.resize(44, 44); b.primaryAxisSizingMode = b.counterAxisSizingMode = 'FIXED'; add(b, icon(ic, 24)); }
+  return h;
+}
+async function buildScreens() {
+  await figma.setCurrentPageAsync(pageOf.screens);
+  const row = AL('Flow · 냉장고 → 레시피', { dir: 'H', gap: 'space/64', cross: 'MIN' });
+
+  // Fridge/Closed
+  const s1 = screen('Fridge/Closed');
+  await header(s1, '우리집 냉장고', '재료 14개 · 임박 3', ['list', 'plus']);
+  const vp = add(s1, inst(C.Viewport, { State: 'Closed' }), { fillW: true, fillH: true });
+  const acts = add(s1, AL('Actions', { dir: 'H', gap: 'space/8', main: 'CENTER', pad: ['space/12', 'space/20'] }), { fillW: true });
+  for (const l of ['냉동실 열기', '냉장실 열기', '모두 열기']) add(acts, inst(C.Chip, { State: 'Default' }, { Label: l }));
+  add(s1, inst(C.Nav, { Active: 'Fridge' }), { fillW: true });
+  const fab = add(s1, C.Fab.createInstance()); fab.layoutPositioning = 'ABSOLUTE'; fab.x = 402 - 16 - 56; fab.y = 874 - 88 - 16 - 56; fab.constraints = { horizontal: 'MAX', vertical: 'MAX' };
+  add(row, s1);
+  void vp;
+
+  // Recipe/Results
+  const s2 = screen('Recipe/Results');
+  await header(s2, '레시피', null, []);
+  const c2 = scroller(s2);
+  add(c2, inst(C.Segmented, { Selected: '1' }), { fillW: true });
+  add(c2, inst(C.Basket, { State: 'Filled' }), { fillW: true });
+  add(c2, inst(C.Row, { Type: 'Value' }, { Label: '검색 조건', Value: '없는 재료도', 'Show icon': false, Divider: false }), { fillW: true });
+  const cnt = add(c2, AL('Count', { dir: 'H' }), { fillW: true });
+  const ct = add(cnt, await T('12개', 'label/md'), { grow: true }); ct.textAutoResize = 'HEIGHT';
+  add(cnt, await T('출처 · 기본 레시피', 'caption/sm', 'color/text/secondary'));
+  const cards = [];
+  for (const [m, t, tm, miss, img] of [['Ready', '두부김치', '20분 · 쉬움 · 2인분', '지금 바로 만들 수 있어요', 'tofu'], ['Missing', '김치찌개', '30분 · 쉬움 · 2인분', '돼지고기 · 양파', 'kimchi'], ['Missing', '달걀말이', '15분 · 쉬움 · 2인분', '달걀(부족)', 'egg'], ['Missing', '두부조림', '25분 · 보통 · 2인분', '간장', 'tofu']]) {
+    const c = add(c2, inst(C.RecipeCard, { Match: m }, { Title: t, Time: tm, Missing: miss }), { fillW: true });
+    const sw = Object.keys(c.componentProperties).find((x) => x.startsWith('Image#'));
+    c.setProperties({ [sw]: assets.stickers[img].id });
+    cards.push(c);
+  }
+  add(s2, inst(C.Nav, { Active: 'Recipes' }), { fillW: true });
+  add(row, s2);
+
+  // Recipe/Detail
+  const s3 = screen('Recipe/Detail');
+  const tb = add(s3, inst(C.TopBar, { Type: 'Back' }, { Title: '김치찌개', 'Show action': false }), { fillW: true });
+  const c3 = scroller(s3);
+  const hero = add(c3, AL('Hero', { gap: 'space/8', pad: ['space/20'], fill: 'fridge/body/cherry', radius: 'radius/lg' }), { fillW: true });
+  add(hero, await T('김치찌개', 'heading/lg'));
+  add(hero, await T('30분 · 쉬움 · 한식', 'body/md', 'color/text/primary'));
+  const ih = add(c3, AL('Ingredients head', { dir: 'H', gap: 'space/8' }), { fillW: true });
+  const it = add(ih, await T('재료 · 필수 1/5 있음', 'label/md'), { grow: true }); it.textAutoResize = 'HEIGHT';
+  add(ih, await T('2인분', 'label/base', 'color/text/secondary'));
+  const list = add(c3, AL('Ingredients', { fill: 'color/bg/surface', radius: 'radius/lg' }), { fillW: true });
+  for (const [name, need, needK] of [['김치', '필요 300g · 보유 1통', 'Check'], ['돼지고기', '필요 200g', 'Missing'], ['두부', '필요 0.5모 · 보유 1모', 'Have'], ['대파', '필요 0.3단 · 보유 1단', 'Have'], ['고춧가루', '필요 1큰술', 'Seasoning']]) {
+    const r = add(list, AL(name, { dir: 'H', gap: 'space/12', pad: [null, 'space/16'], hVar: 'size/row' }), { fillW: true });
+    r.counterAxisSizingMode = 'FIXED';
+    const tx = add(r, AL('t', { gap: 'space/2' }), { grow: true });
+    add(tx, await T(name, 'label/md'));
+    add(tx, await T(need, 'caption/sm', 'color/text/secondary'));
+    add(r, inst(C.Need, { Need: needK }));
+  }
+  add(c3, inst(C.Button, { Type: 'Ghost', Size: 'MD', State: 'Default' }, { Label: '부족한 재료 2개 장보기에 담기', 'Show icon': true }), { fillW: true });
+  const bb = add(s3, C.BottomBar.createInstance(), { fillW: true });
+  const bbBtn = bb.findOne((n) => n.type === 'INSTANCE');
+  setProps(bbBtn, { Label: '요리 완료 · 재료 차감' });
+  add(row, s3);
+  void tb;
+
+  await place('screens', '예시 화면 · 402 × 874 (iPhone 17 Pro)', row);
+
+  // 프로토타입 연결: 레시피 카드 → 상세, 상세 뒤로 → 결과
+  const go = (dest) => [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: dest.id, navigation: 'NAVIGATE', transition: { type: 'SMART_ANIMATE', easing: { type: 'EASE_OUT' }, duration: 0.3 }, preserveScrollPosition: false, resetVideoPosition: false }] }];
+  try {
+    await cards[1].setReactionsAsync(go(s3));
+    const back = tb.findOne((n) => n.name === 'Back');
+    if (back) await back.setReactionsAsync(go(s2));
+    const navR = s1.findOne((n) => n.name === 'Recipes');
+    if (navR) await navR.setReactionsAsync(go(s2));
+    const navF = s2.findOne((n) => n.name === 'Fridge');
+    if (navF) await navF.setReactionsAsync(go(s1));
+    pageOf.screens.flowStartingPoints = [{ nodeId: s1.id, name: '냉장고 → 레시피' }];
+  } catch (e) { log.push('프로토타입 연결 일부를 건너뛰었어요: ' + e.message); }
+}
+async function buildPlaceholders() {
+  for (const [key, text] of [['wireframes', '저충실도 화면 · 사용자 흐름을 여기에 그려요 (회색 박스 + 글자만)'], ['prototype', '05. Screens의 화면을 복제해 와서 상호작용을 연결해요'], ['archive', '이전 시안 · 실험']]) {
+    const f = AL(key, { pad: ['space/40'], fill: 'color/bg/surface', radius: 'radius/xl', w: 800 });
+    add(f, await T(text, 'body/lg', 'color/text/secondary'));
+    await place(key, null, f);
+  }
+}
+
+/* ───────── 실행 ───────── */
+async function main() {
+  figma.notify('디자인 시스템을 만드는 중… (1분쯤 걸려요)', { timeout: 60000 });
+  await loadFonts();
+  const compact = await setupPages();
+  await setupVariables();
+  await setupStyles();
+  const already = figma.root.children.some((p) => p.children.some((n) => n.type === 'SECTION' && n.name === '02. Components'));
+  if (already) {
+    figma.closePlugin('토큰 값과 스타일을 갱신했어요. 컴포넌트·화면은 그대로 뒀어요.' + (log.length ? ' ' + log.join(' ') : ''));
+    return;
+  }
+  await figma.setCurrentPageAsync(pageOf.assets);
+  await buildAssets();
+  await figma.setCurrentPageAsync(pageOf.cover);
+  await buildCover();
+  await figma.setCurrentPageAsync(pageOf.foundations);
+  await buildFoundations();
+  await buildComponents();
+  await buildScreens();
+  await buildPlaceholders();
+  await figma.setCurrentPageAsync(pageOf.cover);
+  void compact;
+  figma.closePlugin('완료! ' + (log.length ? log.join(' ') : '모든 페이지를 만들었어요.'));
+}
+main().catch((e) => {
+  console.error(e);
+  figma.closePlugin('오류: ' + (e && e.message ? e.message : e) + ' — 이 문구를 Claude에게 알려 주세요.');
+});
