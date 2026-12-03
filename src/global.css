@@ -1,0 +1,12 @@
+/* 웹에서는 가벼운 woff2(서브셋) 글꼴을 씁니다. 앱(iOS)은 assets/fonts 의 otf 를 씁니다. */
+@font-face { font-family: 'Pretendard-Regular'; font-weight: 400; font-display: swap; src: url('/fonts/Pretendard-Regular.subset.woff2') format('woff2'); }
+@font-face { font-family: 'Pretendard-Medium'; font-weight: 500; font-display: swap; src: url('/fonts/Pretendard-Medium.subset.woff2') format('woff2'); }
+@font-face { font-family: 'Pretendard-SemiBold'; font-weight: 600; font-display: swap; src: url('/fonts/Pretendard-SemiBold.subset.woff2') format('woff2'); }
+@font-face { font-family: 'Pretendard-Bold'; font-weight: 700; font-display: swap; src: url('/fonts/Pretendard-Bold.subset.woff2') format('woff2'); }
+
+/* 가로 스크롤 금지 */
+html, body { overflow-x: hidden; max-width: 100%; }
+input, textarea { font-family: 'Pretendard-Regular', sans-serif; }
+
+/* 마우스로 누를 때 생기는 테두리는 숨기고, 키보드(Tab)로 이동할 때만 보여요 */
+*:focus:not(:focus-visible) { outline: none; }
