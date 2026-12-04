@@ -16,8 +16,9 @@ const LOGICAL = [
   ['archive', '99. Archive'],
 ];
 // 페이지 수 제한이 있는 요금제에서 쓰는 3페이지 구성
-const COMPACT = { cover: '01. Foundations', foundations: '01. Foundations', components: '02. Components', assets: '02. Components', wireframes: '05. Screens', screens: '05. Screens', prototype: '05. Screens', archive: '05. Screens' };
+const COMPACT = { cover: '00. Cover', foundations: '01. Design System', components: '01. Design System', assets: '01. Design System', wireframes: '02. Screens', screens: '02. Screens', prototype: '02. Screens', archive: '02. Screens' };
 
+const VERSION = 'v12.04-b';
 const log = [];
 const vars = {}; // 이름 → Variable
 let FONT = 'Pretendard';
@@ -172,7 +173,7 @@ async function setupPages() {
     const spare = figma.root.children.filter((p) => !names.includes(p.name) && p.children.length === 0);
     for (const n of names) if (!have[n]) { const p = spare.shift() || figma.createPage(); p.name = n; have = existing(); }
     names.forEach((n, i) => figma.root.insertChild(i, have[n]));
-    log.push('이 요금제는 파일당 페이지 수가 제한돼 3페이지(Foundations · Components · Screens)에 Section으로 나눠 만들었어요.');
+    log.push('페이지 수 제한으로 3페이지(Cover · Design System · Screens)에 Section으로 나눠 만들었어요.');
   }
   for (const [key, n] of LOGICAL) pageOf[key] = have[compact ? COMPACT[key] : n];
   await loadPages();
@@ -293,6 +294,41 @@ async function setupStyles() {
   }
 }
 
+
+/* ───────── 가이드 보드 (카테고리 머리띠 + 왼쪽 이름 칸 + 오른쪽 예시) ───────── */
+const BOARD_W = 1600;
+const BODY = new Map(); // 보드 id → Body 프레임 (Figma 노드에는 속성을 붙일 수 없어요)
+const bodyOf = (b) => BODY.get(b.id);
+async function board(title) {
+  const b = AL('Guide/' + title, { fill: 'neutral/0', w: BOARD_W });
+  const band = add(b, AL('Header', { dir: 'H', pad: ['space/32', 'space/48'], fill: 'color/action/primary' }), { fillW: true });
+  add(band, await T(title, 'display/lg', 'color/action/on-primary', { name: 'Title' }));
+  const body = add(b, AL('Body', { gap: 'space/48', pad: ['space/48', 'space/48', 'space/64', 'space/48'] }), { fillW: true });
+  BODY.set(b.id, body);
+  return b;
+}
+async function subtitle(b, text) {
+  const t = add(bodyOf(b), await T(text, 'heading/lg', 'color/text/primary', { name: 'Subtitle' }));
+  return t;
+}
+/** 한 줄: 왼쪽 이름(200) + 오른쪽 내용 */
+async function row(b, label, content, note) {
+  const r = add(bodyOf(b), AL('Row/' + label, { dir: 'H', gap: 'space/48', cross: 'MIN' }), { fillW: true });
+  const l = add(r, AL('Label', { gap: 'space/4' }));
+  l.resize(200, 10); l.counterAxisSizingMode = 'FIXED';
+  const lt = add(l, await T(label, 'label/md', 'color/text/primary', { name: 'Name' }), { fillW: true }); lt.textAutoResize = 'HEIGHT';
+  if (note) { const n = add(l, await T(note, 'caption/sm', 'color/text/secondary', { name: 'Note' }), { fillW: true }); n.textAutoResize = 'HEIGHT'; }
+  add(r, content);
+  return r;
+}
+async function wrapRow(b, label, nodes, gap = 'space/16', note) {
+  const c = AL('Items', { dir: 'H', gap, w: BOARD_W - 96 - 200 - 48 });
+  c.layoutWrap = 'WRAP';
+  bind(c, 'counterAxisSpacing', gap);
+  for (const n of nodes) add(c, n);
+  return row(b, label, c, note);
+}
+
 /* ───────── 5. Foundations ───────── */
 async function buildCover() {
   const f = AL('Cover', { gap: 'space/24', pad: ['space/64'], fill: 'color/bg/default', radius: 'radius/xl', w: 1200 });
@@ -314,59 +350,81 @@ async function swatch(name, sub, varName, w = 168) {
   return c;
 }
 async function buildFoundations() {
-  // Primitives
-  const prim = AL('Primitives', { gap: 'space/24' });
+  // Color System
+  const cs = await board('Color System');
+  await subtitle(cs, 'Primitive');
   const fams = [...new Set(DATA.prims.map(([n]) => n.split('/')[0]))];
   for (const fam of fams) {
-    const row = add(prim, AL(fam, { dir: 'H', gap: 'space/16', cross: 'MIN' }));
-    for (const [n, h] of DATA.prims.filter(([n]) => n.startsWith(fam + '/'))) add(row, await swatch(n, h, n, 120));
+    const items = [];
+    for (const [n, h] of DATA.prims.filter(([n]) => n.startsWith(fam + '/'))) items.push(await swatch(n, h, n, 112));
+    await wrapRow(cs, fam[0].toUpperCase() + fam.slice(1), items, 'space/12', fam === 'neutral' || fam === 'cream' ? '★ 앱 실측값 포함' : null);
   }
-  await place('foundations', '01 Primitives  (값 · 숨김 변수)', prim);
-
-  // Semantic
-  const sem = AL('Semantic', { dir: 'H', gap: 'space/16', w: 1500 });
-  sem.layoutWrap = 'WRAP';
-  bind(sem, 'counterAxisSpacing', 'space/24');
-  for (const [n, l] of DATA.sem) add(sem, await swatch(n.replace('color/', ''), '→ ' + l, n, 168));
-  await place('foundations', '02 Semantic  (역할 → Primitive Alias)', sem);
-
-  // Fridge
-  const fr = AL('Fridge Appearance', { dir: 'H', gap: 'space/16' });
-  for (const [n, p] of DATA.fridge) add(fr, await swatch(n.replace('fridge/', ''), '→ ' + p, n, 120));
-  await place('foundations', '04 Fridge Appearance', fr);
+  await subtitle(cs, 'Semantic');
+  const groups = [['Background', 'color/bg/'], ['Action', 'color/action/'], ['Text', 'color/text/'], ['Border', 'color/border/'], ['Status', 'color/status/'], ['Storage', 'color/storage/'], ['Selection', 'color/selection/']];
+  for (const [g, pre] of groups) {
+    const items = [];
+    for (const [n, l] of DATA.sem.filter(([n]) => n.startsWith(pre))) items.push(await swatch(n.replace(pre, ''), '→ ' + l, n, 160));
+    await wrapRow(cs, g, items, 'space/16', pre.slice(0, -1));
+  }
+  await subtitle(cs, 'Fridge Appearance');
+  const fr = [];
+  for (const [n, p] of DATA.fridge) fr.push(await swatch(n.replace('fridge/', ''), '→ ' + p, n, 112));
+  await wrapRow(cs, 'Fridge', fr, 'space/12', '냉장고 외관 전용');
+  await place('foundations', null, cs);
 
   // Typography
-  const ty = AL('Typography', { gap: 'space/16' });
-  for (const [n, s, lh, w] of DATA.type) {
-    const r = add(ty, AL(n, { dir: 'H', gap: 'space/24' }));
-    const lab = add(r, await T(`${n}  ${s}/${lh} ${w}`, 'caption/sm', 'color/text/secondary'));
-    lab.resize(220, lab.height); lab.textAutoResize = 'HEIGHT';
-    add(r, await T('신선한 두부 1모 · 소비기한 D-2', n));
+  const ty = await board('Typography');
+  await subtitle(ty, 'Typeface');
+  const faces = [];
+  for (const w of [400, 500, 600, 700]) {
+    const c = AL('face', { gap: 'space/8', pad: ['space/24'], fill: 'color/bg/surface', radius: 'radius/md' });
+    c.resize(200, 10); c.counterAxisSizingMode = 'FIXED';
+    add(c, await T(FONT, w === 700 ? 'heading/md' : w === 600 ? 'heading/sm' : 'body/lg'));
+    add(c, await T(String(w), 'caption/sm', 'color/text/secondary'));
+    faces.push(c);
   }
-  await place('foundations', '03 Typography  (Text Styles)', ty);
+  await wrapRow(ty, '한글 · 숫자', faces, 'space/16', 'Pretendard');
+  await subtitle(ty, 'Type Scale');
+  for (const [n, sz, lh, w] of DATA.type) {
+    const c = AL('sample', { dir: 'H', gap: 'space/24' });
+    add(c, await T('신선한 두부 1모 · 소비기한 D-2', n));
+    await row(ty, n, c, `${sz} / ${lh} · ${w}`);
+  }
+  await place('foundations', null, ty);
 
-  // Spacing / Radius / Size
+  // Layout
+  const ly = await board('Layout');
+  await subtitle(ly, 'Spacing');
   const sp = AL('Spacing', { gap: 'space/12' });
   for (const [n] of DATA.dims.filter(([n]) => n.startsWith('space/') && n !== 'space/0')) {
     const r = add(sp, AL(n, { dir: 'H', gap: 'space/16' }));
     const l = add(r, await T(n, 'caption/sm', 'color/text/secondary')); l.resize(90, l.height); l.textAutoResize = 'HEIGHT';
     const b = add(r, rect('bar', 10, 16, 'color/action/primary')); bind(b, 'width', n);
   }
-  await place('foundations', '03 Spacing', sp);
-  const rd = AL('Radius', { dir: 'H', gap: 'space/24' });
+  await row(ly, 'Space', sp, '화면 좌우 20 · 카드 안 16 · 섹션 사이 24');
+  const rd = [];
   for (const [n] of DATA.dims.filter(([n]) => n.startsWith('radius/'))) {
-    const c = add(rd, AL(n, { gap: 'space/8', cross: 'CENTER' }));
+    const c = AL(n, { gap: 'space/8', cross: 'CENTER' });
     const b = add(c, rect('shape', 72, 72, 'color/selection/bg')); radius(b, n); stroke(b, 'color/selection/border');
-    add(c, await T(n, 'caption/sm', 'color/text/secondary'));
+    add(c, await T(n.replace('radius/', ''), 'caption/sm', 'color/text/secondary'));
+    rd.push(c);
   }
-  await place('foundations', '03 Radius', rd);
-  const fx = AL('Effects', { dir: 'H', gap: 'space/40' });
+  await subtitle(ly, 'Radius · Effect');
+  await wrapRow(ly, 'Radius', rd, 'space/24');
+  const fx = [];
   for (const [n] of DATA.effects) {
-    const c = add(fx, AL(n, { gap: 'space/12', cross: 'CENTER' }));
+    const c = AL(n, { gap: 'space/12', cross: 'CENTER' });
     const b = add(c, rect('box', 120, 80, 'color/bg/surface')); b.cornerRadius = 16; await b.setEffectStyleIdAsync(effectStyles[n].id);
     add(c, await T(n, 'caption/sm', 'color/text/secondary'));
+    fx.push(c);
   }
-  await place('foundations', '03 Effects  (Effect Styles)', fx);
+  await wrapRow(ly, 'Effect', fx, 'space/40');
+  await subtitle(ly, 'Mobile Frame');
+  const fm = AL('frame', { gap: 'space/8' });
+  add(fm, await T('402 × 874 (iPhone 17 Pro) · mini 375 확인', 'body/lg'));
+  add(fm, await T('상태 표시줄 54 · TopBar 52 · 하단 탭 64(+홈 인디케이터 24) · BottomBar 버튼 56', 'body/md', 'color/text/secondary'));
+  await row(ly, 'Frame', fm);
+  await place('foundations', null, ly);
 }
 
 /* ───────── 6. 그래픽 에셋 (아이콘 · 스티커 · 냉장고 렌더) ───────── */
@@ -378,7 +436,7 @@ function imageFill(node, b64, mode = 'FIT') {
 }
 async function buildAssets() {
   // 아이콘: Lucide (선 굵기 1.75) → 컴포넌트
-  const ib = AL('Icons', { dir: 'H', gap: 'space/24', w: 1200 });
+  const ib = AL('Icons', { dir: 'H', gap: 'space/24', w: 1256 });
   ib.layoutWrap = 'WRAP';
   bind(ib, 'counterAxisSpacing', 'space/24');
   for (const [name, svg] of DATA.icons) {
@@ -395,7 +453,7 @@ async function buildAssets() {
     assets.icons[name] = c;
   }
   // 스티커: 투명 PNG → 컴포넌트 (Ingredient/Sticker의 Asset으로 교체 가능)
-  const sb = AL('Stickers', { dir: 'H', gap: 'space/24', w: 1200 });
+  const sb = AL('Stickers', { dir: 'H', gap: 'space/24', w: 1256 });
   sb.layoutWrap = 'WRAP';
   bind(sb, 'counterAxisSpacing', 'space/24');
   for (const [name, b64] of DATA.stickers) {
@@ -418,9 +476,11 @@ async function buildAssets() {
     add(rb, c);
     assets.renders[name] = c;
   }
-  await place('assets', '아이콘 · Lucide 1.75', ib);
-  await place('assets', '스티커 · 기본 31종', sb);
-  await place('assets', '냉장고 렌더 (상태별)', rb);
+  const g = await board('Graphic Assets');
+  await row(g, 'Icon', ib, 'Lucide · 선 1.75 · 24');
+  await row(g, 'Sticker', sb, '기본 31종 · 투명 PNG');
+  await row(g, 'Fridge Render', rb, '상태별 3D 렌더 이미지');
+  await place('assets', null, g);
 }
 function icon(name, size = 24, color = 'color/text/primary') {
   const i = assets.icons[name].createInstance();
@@ -454,20 +514,24 @@ function comp(name, frame) {
   c.name = name;
   return c;
 }
+/** 변형 안의 자기 레이어만 (다른 컴포넌트 인스턴스 속은 제외) */
+function own(v, pred) {
+  return v.findAll(pred).filter((n) => { for (let p = n.parent; p && p !== v; p = p.parent) if (p.type === 'INSTANCE') return false; return true; });
+}
 /** 속성 연결: Text · Boolean · Instance swap */
 function propText(set, label, def, match) {
   const key = set.addComponentProperty(label, 'TEXT', def);
-  for (const v of set.children) for (const n of v.findAll((x) => x.type === 'TEXT' && x.name === match)) n.componentPropertyReferences = Object.assign({}, n.componentPropertyReferences, { characters: key });
+  for (const v of set.children) for (const n of own(v, (x) => x.type === 'TEXT' && x.name === match)) n.componentPropertyReferences = Object.assign({}, n.componentPropertyReferences, { characters: key });
   return key;
 }
 function propBool(set, label, def, match) {
   const key = set.addComponentProperty(label, 'BOOLEAN', def);
-  for (const v of set.children) for (const n of v.findAll((x) => x.name === match)) n.componentPropertyReferences = Object.assign({}, n.componentPropertyReferences, { visible: key });
+  for (const v of set.children) for (const n of own(v, (x) => x.name === match)) n.componentPropertyReferences = Object.assign({}, n.componentPropertyReferences, { visible: key });
   return key;
 }
 function propSwap(set, label, defComp, match, preferred) {
   const key = set.addComponentProperty(label, 'INSTANCE_SWAP', defComp.id, preferred ? { preferredValues: preferred.map((c) => ({ type: 'COMPONENT', key: c.key })) } : undefined);
-  for (const v of set.children) for (const n of v.findAll((x) => x.type === 'INSTANCE' && x.name === match)) n.componentPropertyReferences = Object.assign({}, n.componentPropertyReferences, { mainComponent: key });
+  for (const v of set.children) for (const n of own(v, (x) => x.type === 'INSTANCE' && x.name === match)) n.componentPropertyReferences = Object.assign({}, n.componentPropertyReferences, { mainComponent: key });
   return key;
 }
 const iconList = () => Object.values(assets.icons);
@@ -722,7 +786,7 @@ async function buildLotRow() {
     if (!on) { const dv = add(f, rect('Divider', 362, 1, 'color/border/default')); dv.layoutPositioning = 'ABSOLUTE'; dv.x = 0; dv.y = 59; dv.constraints = { horizontal: 'STRETCH', vertical: 'MAX' }; }
     comps.push(comp(`State=${st}, Picked=${picked}`, f));
   }
-  const set = combine(comps, 'Ingredient/Card', { w: 820, desc: '재고 한 줄 (목록 · 칸 패널 공용). 이름 · 수량 · 위치 · 소비기한.' });
+  const set = combine(comps, 'Ingredient/Card', { w: 900, desc: '재고 한 줄 (목록 · 칸 패널 공용). 이름 · 수량 · 위치 · 소비기한.' });
   propText(set, 'Name', '두부', 'Name');
   propText(set, 'Meta', '1모 · 냉장실 · 가운데 선반', 'Meta');
   propSwap(set, 'Asset', assets.stickers['tofu'], 'Asset', STICKERS());
@@ -799,7 +863,7 @@ async function buildViewport() {
     }
     comps.push(comp(`State=${st}`, f));
   }
-  C.Viewport = combine(comps, 'Fridge/Viewport', { w: 1760, desc: '3D 영역 자리. 실제 3D(React Three Fiber)는 개발에서 구현하고, Figma는 상태별 렌더 이미지로 표현해요.' });
+  C.Viewport = combine(comps, 'Fridge/Viewport', { w: 1000, desc: '3D 영역 자리. 실제 3D(React Three Fiber)는 개발에서 구현하고, Figma는 상태별 렌더 이미지로 표현해요.' });
 }
 async function buildZonePanel() {
   const f = AL('panel', { gap: 'space/8', pad: ['space/12', 'space/20'], fill: 'color/bg/default', w: 402 });
@@ -820,11 +884,7 @@ async function buildEmpty() {
   const d = add(f, await T('조건을 조금 풀어 볼까요', 'body/md', 'color/text/secondary', { name: 'Description', center: true })); d.visible = false;
   add(f, inst(C.Button, { Type: 'Ghost', Size: 'SM', State: 'Default' }, { Label: '없는 재료도 포함' }), { fillW: false });
   const c = comp('Type=Default', f);
-  figma.currentPage.appendChild(c);
-  const set = figma.combineAsVariants([c], figma.currentPage);
-  set.name = 'EmptyState';
-  set.layoutMode = 'HORIZONTAL'; set.paddingTop = set.paddingBottom = set.paddingLeft = set.paddingRight = 32; set.primaryAxisSizingMode = 'AUTO'; set.counterAxisSizingMode = 'AUTO';
-  set.fills = [paint('color/bg/default')]; set.strokes = [{ type: 'SOLID', color: hex('#9747FF') }]; set.dashPattern = [6, 4]; set.cornerRadius = 16;
+  const set = combine([c], 'EmptyState', { w: 500 });
   propText(set, 'Title', '맞는 레시피가 없어요', 'Title');
   propText(set, 'Description', '조건을 조금 풀어 볼까요', 'Description');
   propBool(set, 'Show description', false, 'Description');
@@ -850,17 +910,30 @@ async function buildQty() {
 
 async function buildComponents() {
   await figma.setCurrentPageAsync(pageOf.components);
-  const order = [
-    ['Button', buildButton], ['TextField', buildTextField], ['Chip', buildChip], ['Segmented', buildSegmented], ['Status', buildStatus], ['Toggle', buildToggle],
-    ['List/Row', buildRow], ['TopBar', buildTopBar], ['Navigation', buildNav], ['FAB · Toast', buildFabToast], ['Ingredient/Sticker', buildSticker],
-    ['Ingredient/Card', buildLotRow], ['Recipe/Card', buildRecipeCard], ['Recipe/Basket', buildBasket], ['BottomBar', buildBottomBar], ['Fridge/Viewport', buildViewport],
-    ['Fridge/ZonePanel', buildZonePanel], ['EmptyState', buildEmpty], ['QtyStepper', buildQty],
+  const cats = [
+    ['Button', [buildButton]],
+    ['Data Input', [buildTextField, buildChip, buildSegmented, buildToggle, buildQty]],
+    ['Label', [buildStatus]],
+    ['Navigation', [buildTopBar, buildNav, buildRow, buildFabToast, buildBottomBar]],
+    ['Ingredient', [buildSticker, buildLotRow]],
+    ['Recipe', [buildRecipeCard, buildBasket, buildEmpty]],
+    ['Fridge', [buildViewport, buildZonePanel]],
   ];
-  for (const [title, fn] of order) {
-    const before = new Set(figma.currentPage.children.map((n) => n.id));
-    await fn();
-    const made = figma.currentPage.children.filter((n) => !before.has(n.id) && n.type !== 'SECTION');
-    for (let i = 0; i < made.length; i++) await place('components', i === 0 ? title : null, made[i], 80);
+  const NOTE = {
+    Button: 'Type × Size × State', TextField: 'Default · Focused · Error · Disabled', Chip: '선택 = accent 바탕·테두리·글자', 'Segmented/Item': '', Segmented: '3개 선택지',
+    Toggle: '', QtyStepper: 'g·ml 50씩, 나머지 1씩', 'Status/Expiration': '아이콘 + 글자', 'Status/Need': '레시피 재료 상태', TopBar: '52', 'Navigation/TabItem': '', 'Navigation/Bottom': '하단 탭 4개',
+    'List/Row': '설정·목록 한 줄', FAB: '재료 넣기', Toast: '되돌리기 알림', BottomBar: '하단 고정 버튼', 'Ingredient/Sticker': '3D 안의 2D 스티커', 'Ingredient/Card': '재고 한 줄',
+    'Recipe/Card': '결과 카드', 'Recipe/Basket': '요리 바구니', EmptyState: '빈 상태 · 오류', 'Fridge/Viewport': '3D 영역 (렌더로 표현)', 'Fridge/ZonePanel': '바텀시트 대신 하단 패널',
+  };
+  for (const [title, fns] of cats) {
+    const b = await board(title);
+    for (const fn of fns) {
+      const before = new Set(figma.currentPage.children.map((n) => n.id));
+      try { await fn(); } catch (e) { console.error(fn.name, e); log.push(`⚠ ${fn.name.replace('build', '')} 건너뜀: ${e.message}`); }
+      const made = figma.currentPage.children.filter((n) => !before.has(n.id) && n.type !== 'SECTION' && n !== b);
+      for (const n of made) await row(b, n.name, n, NOTE[n.name] || null);
+    }
+    await place('components', null, b);
   }
 }
 
@@ -887,7 +960,7 @@ async function header(parent, title, sub, icons) {
 }
 async function buildScreens() {
   await figma.setCurrentPageAsync(pageOf.screens);
-  const row = AL('Flow · 냉장고 → 레시피', { dir: 'H', gap: 'space/64', cross: 'MIN' });
+  const row = { list: [], appendChild(n) { this.list.push(n); } };
 
   // Fridge/Closed
   const s1 = screen('Fridge/Closed');
@@ -946,20 +1019,25 @@ async function buildScreens() {
   add(row, s3);
   void tb;
 
-  await place('screens', '예시 화면 · 402 × 874 (iPhone 17 Pro)', row);
+  const head = await board('Screens');
+  const hn = add(bodyOf(head), await T('예시 화면 · 402 × 874 · 냉장고 → 레시피 흐름 (▶ 로 미리보기)', 'body/lg', 'color/text/secondary'));
+  void hn;
+  await place('screens', null, head, 80);
+  // 화면은 프로토타입 연결을 위해 Section 바로 아래(최상위 프레임)에 둬요
+  const sec = section('screens');
+  let x = 120;
+  for (const f of row.list) { sec.node.appendChild(f); f.x = x; f.y = sec.cursor; x += f.width + 80; }
+  sec.cursor += 874 + 160;
+  sec.node.resizeWithoutConstraints(Math.max(sec.node.width, x + 40), sec.cursor + 40);
 
   // 프로토타입 연결: 레시피 카드 → 상세, 상세 뒤로 → 결과
   const go = (dest) => [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: dest.id, navigation: 'NAVIGATE', transition: { type: 'SMART_ANIMATE', easing: { type: 'EASE_OUT' }, duration: 0.3 }, preserveScrollPosition: false, resetVideoPosition: false }] }];
-  try {
-    await cards[1].setReactionsAsync(go(s3));
-    const back = tb.findOne((n) => n.name === 'Back');
-    if (back) await back.setReactionsAsync(go(s2));
-    const navR = s1.findOne((n) => n.name === 'Recipes');
-    if (navR) await navR.setReactionsAsync(go(s2));
-    const navF = s2.findOne((n) => n.name === 'Fridge');
-    if (navF) await navF.setReactionsAsync(go(s1));
-    pageOf.screens.flowStartingPoints = [{ nodeId: s1.id, name: '냉장고 → 레시피' }];
-  } catch (e) { log.push('프로토타입 연결 일부를 건너뛰었어요: ' + e.message); }
+  const link = async (node, dest) => { if (!node) return; try { await node.setReactionsAsync(go(dest)); } catch (e) { log.push('프로토타입 연결 하나를 건너뛰었어요(' + node.name + ').'); } };
+  await link(cards[1], s3);
+  await link(tb, s2); // 상단바 전체를 눌러 뒤로
+  await link(s1.findOne((n) => n.name === 'Recipes'), s2);
+  await link(s2.findOne((n) => n.name === 'Fridge'), s1);
+  try { pageOf.screens.flowStartingPoints = [{ nodeId: s1.id, name: '냉장고 → 레시피' }]; } catch (e) { /* */ }
 }
 async function buildPlaceholders() {
   for (const [key, text] of [['wireframes', '저충실도 화면 · 사용자 흐름을 여기에 그려요 (회색 박스 + 글자만)'], ['prototype', '05. Screens의 화면을 복제해 와서 상호작용을 연결해요'], ['archive', '이전 시안 · 실험']]) {
@@ -988,7 +1066,7 @@ function whiteSections() {
 
 /* ───────── 실행 ───────── */
 async function main() {
-  figma.notify('디자인 시스템을 만드는 중… (1분쯤 걸려요)', { timeout: 60000 });
+  figma.notify(`[${VERSION}] 디자인 시스템을 만드는 중… (1분쯤 걸려요)`, { timeout: 60000 });
   await loadFonts();
   const compact = await setupPages();
   await setupVariables();
@@ -996,7 +1074,7 @@ async function main() {
   whiteSections();
   const already = figma.root.children.some((p) => p.children.some((n) => n.type === 'SECTION' && n.name === '02. Components'));
   if (already) {
-    figma.closePlugin('토큰 값과 스타일을 갱신했어요. 컴포넌트·화면은 그대로 뒀어요.' + (log.length ? ' ' + log.join(' ') : ''));
+    figma.closePlugin(`[${VERSION}] ` + '토큰 값과 스타일을 갱신했어요. 컴포넌트·화면은 그대로 뒀어요.' + (log.length ? ' ' + log.join(' ') : ''));
     return;
   }
   await figma.setCurrentPageAsync(pageOf.assets);
@@ -1006,14 +1084,21 @@ async function main() {
   await figma.setCurrentPageAsync(pageOf.foundations);
   await buildFoundations();
   await buildComponents();
-  await buildScreens();
+  try { await buildScreens(); } catch (e) { console.error('screens', e); log.push('⚠ 예시 화면 일부 건너뜀: ' + e.message); }
   await buildPlaceholders();
+  // 페이지마다 Section을 정해진 순서로 위에서 아래로 쌓기
+  const ORDER = ['cover', 'foundations', 'components', 'assets', 'screens', 'wireframes', 'prototype', 'archive'];
+  for (const p of figma.root.children) {
+    let y = 0;
+    for (const k of ORDER) { const sec = sections[k]; if (!sec || pageOf[k] !== p) continue; sec.node.x = 0; sec.node.y = y; y += sec.node.height + 400; }
+  }
   whiteSections();
   await figma.setCurrentPageAsync(pageOf.cover);
   void compact;
-  figma.closePlugin('완료! ' + (log.length ? log.join(' ') : '모든 페이지를 만들었어요.'));
+  const warn = log.filter((l) => l.startsWith('⚠'));
+  figma.closePlugin(`[${VERSION}] ` + (warn.length ? '거의 완료 — 이 문구를 Claude에게 알려 주세요. ' : '완료! ') + (log.length ? log.join(' ') : '모든 페이지를 만들었어요.'), );
 }
 main().catch((e) => {
   console.error(e);
-  figma.closePlugin('오류: ' + (e && e.message ? e.message : e) + ' — 이 문구를 Claude에게 알려 주세요.');
+  figma.closePlugin(`[${VERSION}] ` + '오류: ' + (e && e.message ? e.message : e) + ' — 이 문구를 Claude에게 알려 주세요.');
 });

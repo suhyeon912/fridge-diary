@@ -15,7 +15,7 @@
 **Starter 요금제에서 막히는 것:** 아래 두 가지는 플러그인이 알아서 처리해요.
 
 - **모드:** 컬렉션마다 모드를 1개만 쓸 수 있어요. 그래서 Dark 모드는 Figma에 만들지 않아요(값은 `tokens.json`에 있어요).
-- **페이지 수:** 파일당 페이지 수가 제한될 수 있어요. 이때는 3페이지에 Section으로 나눠요.
+- **페이지 수:** 파일당 페이지가 3개까지예요. 이때는 `00. Cover` · `01. Design System`(Foundations·Components·Graphic Assets) · `02. Screens`(화면·Wireframes·Prototype·Archive)로 만들고, 안을 Section으로 나눠요.
 
 **Figma 연동(MCP) 호출:** 한 달에 약 20번이에요. 그래서 Figma 작업은 플러그인으로 해요.
 
@@ -54,7 +54,7 @@ node design/figma-plugin/build.mjs
 
 ## 3. 만들어지는 것
 
-| 페이지 (제한 시 Section) | 내용 |
+| 페이지 (무료 요금제에서는 3페이지 안의 Section) | 내용 |
 |---|---|
 | 00. Cover | 이름, 버전, 작업 순서 |
 | 01. Foundations | 색(Primitive · Semantic · 냉장고), 글자, 간격, 모서리, 그림자. 모두 변수와 스타일에 연결돼 있어서 값을 바꾸면 견본도 같이 바뀌어요 |
@@ -91,6 +91,27 @@ node design/figma-plugin/build.mjs
 | QtyStepper | — | — |
 
 컴포넌트의 색·간격·모서리·크기는 모두 변수에 묶여 있어요. HEX 값은 직접 들어 있지 않아요.
+
+### 가이드 보드 형식
+
+예전 프로젝트처럼 **카테고리마다 머리띠 + 왼쪽 이름 칸(200) + 오른쪽 예시**로 정리돼요. 보드 안에 있는 것이 **원본 컴포넌트**라서, 여기서 고치면 모든 화면의 인스턴스가 함께 바뀌어요.
+
+| 보드 | 내용 |
+|---|---|
+| Color System | Primitive(색 계열별) · Semantic(Background/Action/Text/Border/Status/Storage/Selection) · Fridge |
+| Typography | Typeface · Type Scale |
+| Layout | Space · Radius · Effect · Mobile Frame |
+| Button | Button |
+| Data Input | TextField · Chip · Segmented · Toggle · QtyStepper |
+| Label | Status/Expiration · Status/Need |
+| Navigation | TopBar · Navigation/TabItem · Navigation/Bottom · List/Row · FAB · Toast · BottomBar |
+| Ingredient | Ingredient/Sticker · Ingredient/Card |
+| Recipe | Recipe/Card · Recipe/Basket · EmptyState |
+| Fridge | Fridge/Viewport · Fridge/ZonePanel |
+| Graphic Assets | Icon · Sticker · Fridge Render |
+| Screens | 머리띠 아래에 화면 프레임 (프로토타입 연결 때문에 보드 밖 최상위 프레임으로 둬요) |
+
+새 컴포넌트를 추가할 때도 같은 방식으로 해요. 해당 보드의 `Body`에 줄(`Row/이름`)을 복제하고, 왼쪽 이름을 바꾼 뒤 오른쪽에 컴포넌트를 넣으면 돼요.
 
 ## 4. 변수 등록표
 
