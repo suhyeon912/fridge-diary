@@ -41,7 +41,10 @@ const b64 = (f) => fs.readFileSync(f).toString('base64');
 const stDir = path.join(root, 'assets/stickers');
 const stickers = fs.readdirSync(stDir).filter((f) => f.endsWith('.png')).sort().map((f) => [f.replace('.png', ''), b64(path.join(stDir, f))]);
 const pngSize = (f) => { const b = fs.readFileSync(f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
-const renders = ['closed', 'open'].map((n) => { const f = path.join(here, `assets/render-${n}.png`); const [w, h] = pngSize(f); return [n, b64(f), Math.round(w / 2), Math.round(h / 2)]; });
+// 냉장고 렌더 12장: 각도(left · front · right) × 상태(closed · freezer-open · fridge-open · all-open)
+const rDir = path.join(here, 'assets/renders');
+const ORDER = ['left', 'front', 'right'].flatMap((a) => ['closed', 'freezer-open', 'fridge-open', 'all-open'].map((s) => `fridge-${a}-${s}`));
+const renders = ORDER.map((n) => { const f = path.join(rDir, n + '.png'); const [w, h] = pngSize(f); return [n.replace('fridge-', ''), b64(f), Math.round(w / 2), Math.round(h / 2)]; });
 
 const DATA = { prims, sem, dims, fridge, type, effects, icons, stickers, renders };
 const src = fs.readFileSync(path.join(here, 'src/plugin.js'), 'utf8');

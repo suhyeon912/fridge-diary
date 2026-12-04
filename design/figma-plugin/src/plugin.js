@@ -16,7 +16,7 @@ const LOGICAL = [
 // 페이지 수 제한이 있는 요금제에서 쓰는 3페이지 구성
 const COMPACT = { cover: '00. Cover', foundations: '01. Design System', components: '01. Design System', assets: '01. Design System', wireframes: '02. Screens', screens: '02. Screens', prototype: '02. Screens', archive: '02. Screens' };
 
-const VERSION = 'v12.04-b';
+const VERSION = 'v12.04-c';
 const log = [];
 const vars = {}; // 이름 → Variable
 let FONT = 'Pretendard';
@@ -464,20 +464,22 @@ async function buildAssets() {
     assets.stickers[name] = c;
   }
   // 냉장고 3D 렌더 (Figma는 3D 엔진이 아니라서 상태별 렌더 이미지로 표현)
-  const rb = AL('Fridge Renders', { dir: 'H', gap: 'space/24' });
+  const rb = AL('Fridge Renders', { dir: 'H', gap: 'space/24', w: 1256 });
+  rb.layoutWrap = 'WRAP';
+  bind(rb, 'counterAxisSpacing', 'space/24');
   for (const [name, b64, w, h] of DATA.renders) {
     const c = figma.createComponent();
     c.name = 'Render/' + name;
-    c.resize(w, h);
+    c.resize(280, Math.round((280 * h) / w));
     imageFill(c, b64, 'FILL');
-    c.description = '앱 웹 화면에서 캡처한 3D 렌더 (실제 3D는 React Three Fiber)';
+    c.description = '3D 렌더 · 투명 PNG · 12장 모두 같은 틀이라 바꿔 끼우면 위치가 맞아요 (실제 3D는 React Three Fiber)';
     add(rb, c);
     assets.renders[name] = c;
   }
   const g = await board('Graphic Assets');
   await row(g, 'Icon', ib, 'Lucide · 선 1.75 · 24');
   await row(g, 'Sticker', sb, '기본 31종 · 투명 PNG');
-  await row(g, 'Fridge Render', rb, '상태별 3D 렌더 이미지');
+  await row(g, 'Fridge Render', rb, '왼쪽 · 정면 · 오른쪽 × 닫힘 · 냉동 열림 · 냉장 열림 · 모두 열림');
   await place('assets', null, g);
 }
 function icon(name, size = 24, color = 'color/text/primary') {
@@ -850,7 +852,7 @@ async function buildViewport() {
     const f = AL('vp', { gap: 'space/12', main: 'CENTER', cross: 'CENTER', fill: 'color/bg/canvas', w: 402 });
     f.resize(402, 540); f.primaryAxisSizingMode = 'FIXED';
     if (st === 'Closed' || st === 'Open') {
-      const r = add(f, assets.renders[st === 'Closed' ? 'closed' : 'open'].createInstance()); r.name = 'Render';
+      const r = add(f, assets.renders[st === 'Closed' ? 'right-closed' : 'front-all-open'].createInstance()); r.name = 'Render';
       const s = 500 / r.height; r.resize(r.width * s, 500);
     } else if (st === 'Loading') {
       const sp = add(f, figma.createEllipse()); sp.name = 'Spinner'; sp.resize(32, 32); sp.fills = []; stroke(sp, 'color/action/primary', 'stroke/sticker'); sp.arcData = { startingAngle: 0, endingAngle: 4.5, innerRadius: 1 };
