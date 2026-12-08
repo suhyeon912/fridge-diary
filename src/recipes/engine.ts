@@ -34,13 +34,12 @@ export function evaluate(recipe: Recipe, lots: Lot[], q: Query, urgentIds: Set<s
   const lines: LineStatus[] = recipe.ingredients.map((ing) => {
     const ingredientId = matchIngredient(ing.name, ing.id);
     const picked = !!ingredientId && pickedSet.has(ingredientId);
-    if (!ingredientId) {
-      if (ing.seasoning && q.assumeSeasoning && seasonings.has(norm(ing.name))) return { ing, need: 'seasoning', picked };
-      return { ing, need: 'missing', picked };
-    }
+    // 기본 양념은 재고가 없어도 "있다고 보기" 설정을 따라요 (양념도 스티커·재고로 넣을 수 있어요)
+    const assumed = !!ing.seasoning && q.assumeSeasoning && seasonings.has(norm(ing.name));
+    if (!ingredientId) return { ing, need: assumed ? 'seasoning' : 'missing', picked };
     const need = (ing.qty ?? 0) * servingsScale;
     const { total, lots: mine } = haveAmount(lots, ingredientId, ing.unit);
-    if (!mine.length) return { ing, ingredientId, need: 'missing', picked };
+    if (!mine.length) return { ing, ingredientId, need: assumed ? 'seasoning' : 'missing', picked };
     if (total === null) return { ing, ingredientId, need: 'check', picked }; // 단위가 달라 확정 못 함
     if (!ing.qty) return { ing, ingredientId, need: 'have', have: total, picked };
     return { ing, ingredientId, need: total + 1e-9 >= need ? 'have' : 'short', have: total, picked };
