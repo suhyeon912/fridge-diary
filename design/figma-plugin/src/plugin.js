@@ -16,7 +16,7 @@ const LOGICAL = [
 // 페이지 수 제한이 있는 요금제에서 쓰는 3페이지 구성
 const COMPACT = { cover: '00. Cover', foundations: '01. Design System', components: '01. Design System', assets: '01. Design System', wireframes: '02. Screens', screens: '02. Screens', prototype: '02. Screens', archive: '02. Screens' };
 
-const VERSION = 'v12.08-b';
+const VERSION = 'v12.08-c';
 const log = [];
 const vars = {}; // 이름 → Variable
 let FONT = 'Pretendard';
