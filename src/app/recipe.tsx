@@ -7,7 +7,7 @@ import { Pressable, View } from 'react-native';
 import { useStore } from '@/lib/store';
 import { kitsch } from '@/lib/theme';
 import { evaluate } from '@/recipes/engine';
-import { recipeById } from '@/recipes/provider';
+import { minutesLabel, recipeById, SOURCE_NOTE } from '@/recipes/provider';
 import { BottomBar, Button, IconBtn, Screen, TopBar, Txt, useColors } from '@/ui/kit';
 import { NeedPill } from '@/ui/recipe';
 import { useToast } from '@/ui/parts';
@@ -54,7 +54,7 @@ export default function RecipeDetail() {
           <Txt size={24} weight="bold" color={kitsch.charcoal}>{recipe.title}</Txt>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Clock size={14} color={kitsch.charcoal} strokeWidth={1.75} />
-            <Txt size={13} color={kitsch.charcoal}>{recipe.minutes}분 · {recipe.level} · {recipe.kind}</Txt>
+            <Txt size={13} color={kitsch.charcoal}>{minutesLabel(recipe)} · {recipe.level} · {recipe.category ?? recipe.kind}</Txt>
           </View>
         </View>
 
@@ -96,6 +96,7 @@ export default function RecipeDetail() {
             </View>
           ))}
         </View>
+        {recipe.source ? <Txt size={12} muted>출처 · {SOURCE_NOTE[recipe.source] ?? recipe.source}</Txt> : null}
       </Screen>
       <BottomBar>
         <Button label="요리 완료 · 재료 차감" onPress={() => router.push({ pathname: '/cook', params: { id: recipe.id, servings: String(servings) } })} />

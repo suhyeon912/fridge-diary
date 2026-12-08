@@ -4,6 +4,7 @@ import { Pressable, View } from 'react-native';
 
 import { CATALOG } from '@/lib/catalog';
 import { kitsch } from '@/lib/theme';
+import { minutesLabel } from '@/recipes/provider';
 import type { LineStatus, Result } from '@/recipes/types';
 
 import { Txt, useColors } from './kit';
@@ -38,7 +39,7 @@ export function RecipeCard({ r, onPress, showPicked }: { r: Result; onPress: () 
         <Txt size={16} weight="bold" lines={1}>{r.recipe.title}</Txt>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
           <Clock size={13} color={c.muted} strokeWidth={1.75} />
-          <Txt size={12} muted>{r.recipe.minutes}분 · {r.recipe.level} · {r.recipe.servings}인분</Txt>
+          <Txt size={12} muted lines={1} style={{ flexShrink: 1 }}>{minutesLabel(r.recipe)} · {r.recipe.level} · {r.recipe.servings}인분{r.recipe.source ? ` · ${r.recipe.source}` : ''}</Txt>
         </View>
         <Txt size={12} num>
           {showPicked && r.pickedTotal ? <Txt size={12} weight="semibold" color={c.accent}>{`고른 재료 ${r.usedPicked}/${r.pickedTotal} · `}</Txt> : null}

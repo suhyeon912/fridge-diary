@@ -8,11 +8,18 @@ import { useBasket } from '@/lib/basket';
 import { expiryOf, isUrgent } from '@/lib/inventory';
 import { useStore } from '@/lib/store';
 import { relaxations, search } from '@/recipes/engine';
-import { builtinProvider } from '@/recipes/provider';
+import { providers } from '@/recipes/provider';
 import type { ExtraScope, Query, Recipe, SearchMode } from '@/recipes/types';
 import { Button, Chip, Field, Group, Label, Row, Screen, Segmented, Toggle, Txt, useColors, useTopPad } from '@/ui/kit';
 import { StickerImage } from '@/ui/lot';
 import { RecipeCard } from '@/ui/recipe';
+
+const PAGE = 30;
+/** 결과의 출처별 개수 */
+const sourceCounts = (rs: { recipe: Recipe }[]) => {
+  const n = rs.filter((r) => r.recipe.source).length;
+  return [rs.length - n ? `기본 ${rs.length - n}` : '', n ? `식약처 ${n}` : ''].filter(Boolean).join(' · ');
+};
 
 export default function Recipes() {
   const c = useColors();
@@ -27,9 +34,10 @@ export default function Recipes() {
   const [level, setLevel] = useState<Recipe['level'] | undefined>();
   const [exclude, setExclude] = useState('');
   const [showCond, setShowCond] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
 
   useEffect(() => {
-    builtinProvider.list().then(setRecipes);
+    Promise.all(providers.map((p) => p.list())).then((all) => setRecipes(all.flat()));
   }, []);
 
   const basketLots = data.lots.filter((l) => basket.ids.has(l.id));
@@ -50,6 +58,12 @@ export default function Recipes() {
   };
   const waiting = mode === 'picked' && !picked.length;
   const results = waiting ? [] : search(recipes, data.lots, q, urgentIds);
+  const qKey = JSON.stringify(q);
+  const [lastKey, setLastKey] = useState(qKey);
+  if (lastKey !== qKey) {
+    setLastKey(qKey);
+    setLimit(PAGE);
+  }
   const relax = !waiting && results.length === 0 ? relaxations(recipes, data.lots, q, urgentIds) : [];
   const apply = (p: Partial<Query>) => {
     if ('useAll' in p) setUseAll(!!p.useAll);
@@ -159,9 +173,10 @@ export default function Recipes() {
           <View style={{ gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
               <Txt size={15} weight="bold" style={{ flex: 1 }}>{results.length}개</Txt>
-              <Txt size={12} muted>출처 · {builtinProvider.label}</Txt>
+              <Txt size={12} muted>{sourceCounts(results)}</Txt>
             </View>
-            {results.map((r) => <RecipeCard key={r.recipe.id} r={r} showPicked={mode !== 'all'} onPress={() => router.push({ pathname: '/recipe', params: { id: r.recipe.id } })} />)}
+            {results.slice(0, limit).map((r) => <RecipeCard key={r.recipe.id} r={r} showPicked={mode !== 'all'} onPress={() => router.push({ pathname: '/recipe', params: { id: r.recipe.id } })} />)}
+            {results.length > limit ? <Button kind="ghost" label={`더 보기 · ${results.length - limit}개 남음`} onPress={() => setLimit((n) => n + PAGE)} /> : null}
           </View>
         ) : (
           <View style={{ gap: 10, paddingVertical: 12 }}>

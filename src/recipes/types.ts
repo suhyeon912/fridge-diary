@@ -22,7 +22,12 @@ export type Recipe = {
   color: 'cream' | 'matcha' | 'butter' | 'cherry' | 'soda';
   ingredients: RecipeIngredient[];
   steps: string[];
+  /** 출처 (없으면 기본 레시피) */
   source?: string;
+  /** 반찬 · 국&찌개 · 밥 … (외부 레시피) */
+  category?: string;
+  /** 조리 시간이 단계 수로 어림한 값이면 true → '약 N분' */
+  minutesEstimated?: boolean;
 };
 
 export type SearchMode = 'picked' | 'all' | 'soon';

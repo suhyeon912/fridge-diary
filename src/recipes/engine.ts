@@ -81,7 +81,7 @@ export function search(recipes: Recipe[], lots: Lot[], q: Query, urgentIds: Set<
     if (q.scope === 'fridge' && required.some((l) => !l.ingredientId || !owned.has(l.ingredientId))) continue;
     out.push(r);
   }
-  return out.sort((a, b) => b.urgentUsed * (q.mode === 'soon' ? 10 : 0) - a.urgentUsed * (q.mode === 'soon' ? 10 : 0) || b.usedPicked - a.usedPicked || a.missing.length - b.missing.length || a.recipe.minutes - b.recipe.minutes);
+  return out.sort((a, b) => b.urgentUsed * (q.mode === 'soon' ? 10 : 0) - a.urgentUsed * (q.mode === 'soon' ? 10 : 0) || b.usedPicked - a.usedPicked || a.missing.length - b.missing.length || (a.recipe.source ? 1 : 0) - (b.recipe.source ? 1 : 0) || a.recipe.minutes - b.recipe.minutes);
 }
 
 /** 결과가 없을 때 조건 완화 후보 (사용자가 직접 골라요) */

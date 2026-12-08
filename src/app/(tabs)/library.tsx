@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { CATALOG, DEFAULT_SEASONINGS } from '@/lib/catalog';
-import { recipeById } from '@/recipes/provider';
+import { minutesLabel, recipeById } from '@/recipes/provider';
 import { useStore } from '@/lib/store';
 import { cloudEnabled, signOut, useSession } from '@/lib/sync';
 import { kitsch } from '@/lib/theme';
@@ -59,7 +59,7 @@ export default function Library() {
 
         {saved.length ? (
           <Group title="저장한 레시피">
-            {saved.map((r, i) => <Row key={r.id} icon={Heart} label={r.title} value={`${r.minutes}분`} last={i === saved.length - 1} onPress={() => router.push({ pathname: '/recipe', params: { id: r.id } })} />)}
+            {saved.map((r, i) => <Row key={r.id} icon={Heart} label={r.title} value={minutesLabel(r)} last={i === saved.length - 1} onPress={() => router.push({ pathname: '/recipe', params: { id: r.id } })} />)}
           </Group>
         ) : null}
 
