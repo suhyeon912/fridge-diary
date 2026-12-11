@@ -56,8 +56,8 @@ export function FridgeScene(p: Props) {
   const freezerDoor = useRef<THREE.Group>(null);
   const fridgeDoor = useRef<THREE.Group>(null);
   const want = {
-    freezer: p.doors.freezer || focusZone?.compartment === 'freezer' ? DIM.openAngle : 0,
-    fridge: p.doors.fridge || focusZone?.compartment === 'fridge' ? DIM.openAngle : 0,
+    freezer: p.doors.freezer || focusZone?.compartment === 'freezer' || (view.kind === 'door' && view.door === 'freezer') ? DIM.openAngle : 0,
+    fridge: p.doors.fridge || focusZone?.compartment === 'fridge' || (view.kind === 'door' && view.door === 'fridge') ? DIM.openAngle : 0,
   };
 
   const { camera, scene, size } = useThree();

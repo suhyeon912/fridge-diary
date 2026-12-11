@@ -5,6 +5,7 @@ import { DIM, compartmentRanges, doorToWorld, zoneBox, zonePoint } from './geome
 
 export type View =
   | { kind: 'front' } // 주방 화면: 정면 고정, 냉장고가 화면에 꽉 차게
+  | { kind: 'door'; door: 'freezer' | 'fridge' } // 열린 문 안쪽 전체 (포켓을 한눈에)
   | { kind: 'whole' } // 냉장고 전체 (문이 닫혀 있으면 외관, 열려 있으면 내부)
   | { kind: 'focus'; zoneId: string; top: boolean }; // 칸 하나에 카메라 집중 (top = 위에서 보기)
 
@@ -44,6 +45,13 @@ export function cameraGoal(f: Fridge, view: View, doors: Doors, aspect: number):
       const yaw = Math.atan2(-Math.sin(DIM.openAngle), -Math.cos(DIM.openAngle));
       return { target: world, yaw, pitch: view.top ? 1.3 : 0.35, dist: fitDist(b.w + 0.12, b.h + 0.25, aspect) * 1.05 };
     }
+  }
+  if (view.kind === 'door') {
+    // 열린 문 안쪽 면을 정면으로, 문 전체가 화면에 꽉 차게
+    const [y0, y1] = view.door === 'fridge' ? [DIM.base, r.split] : [r.split, r.height];
+    const center = doorToWorld([-DIM.W / 2, (y0 + y1) / 2, -0.05], DIM.openAngle);
+    const yaw = Math.atan2(-Math.sin(DIM.openAngle), -Math.cos(DIM.openAngle));
+    return { target: center, yaw, pitch: 0.12, dist: fitDist(DIM.W + 0.08, y1 - y0 + 0.08, aspect) + 0.05 };
   }
   if (view.kind === 'front') {
     // 앞면이 화면에 꽉 차고, 냉장고 바닥이 화면 아래 끝에 닿게

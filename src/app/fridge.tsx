@@ -1,6 +1,6 @@
 'use no memo'; // 3D·제스처 코드는 ref 를 직접 다뤄서 React Compiler 최적화에서 빼요
-// 열린 냉장고: 주방에서 냉장고 문을 누르면 열려요. 정면에서 시작해 손으로 자유롭게 둘러봐요.
-// 끌기 = 시점 옮기기 · 두 손가락(휠) = 확대 · 닫힌 문 누르기 = 열기 · 열린 문짝 누르기 = 문 포켓 보기 · 칸 누르기 = 그 칸 크게 · 재료 누르기 = 바구니에 담기/빼기 · 재료 길게 누르기 = 재료 정보
+// 열린 냉장고: 주방에서 냉장고 문을 누르면 열려요.
+// 시점은 고정 (끌기·확대 없음) · 닫힌 문 누르기 = 열기 · 열린 문짝 누르기 = 문 안쪽 전체 · 칸 누르기 = 그 칸 크게 · 재료 누르기 = 바구니에 담기/빼기 · 재료 길게 누르기 = 재료 정보
 import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -33,7 +33,7 @@ export default function FridgeOpen() {
     const zone = lot && fridge?.zones.find((z) => z.id === lot.zoneId);
     return lot && zone ? { lot, zone } : undefined;
   })();
-  const [view, setView] = useState<FView>(start ? { kind: 'focus', zoneId: start.zone.id, top: false } : { kind: 'whole' });
+  const [view, setView] = useState<FView>(!start ? { kind: 'whole' } : start.zone.kind === 'pocket' && (start.zone.compartment === 'fridge' || start.zone.compartment === 'freezer') ? { kind: 'door', door: start.zone.compartment } : { kind: 'focus', zoneId: start.zone.id, top: false });
   const [doors, setDoors] = useState<Doors>(start ? { freezer: start.zone.compartment === 'freezer', fridge: start.zone.compartment === 'fridge' } : { freezer: params.door === 'freezer', fridge: params.door !== 'freezer' });
   const [noGL, setNoGL] = useState(false);
   // 보기가 바뀌면 시점은 처음으로
@@ -70,7 +70,7 @@ export default function FridgeOpen() {
     setView({ kind: 'focus', zoneId, top: false });
   };
   const back = () => {
-    if (view.kind === 'focus') setView({ kind: 'whole' });
+    if (view.kind === 'focus' || view.kind === 'door') setView({ kind: 'whole' });
     else if (router.canGoBack()) router.back();
     else router.replace('/');
   };
@@ -82,23 +82,23 @@ export default function FridgeOpen() {
       return;
     }
     if (hit.door) {
-      if (view.kind === 'focus') return;
+      if (view.kind !== 'whole') return;
       const door = hit.door;
-      // 닫힌 문은 열고, 열린 문(오른쪽에 살짝 보이는 문짝)을 누르면 문 안쪽 포켓으로 시점이 옮겨가요
-      if (!doors[door]) {
-        setDoors((d) => ({ ...d, [door]: true }));
-        return;
-      }
-      const pockets = fridge.zones.filter((z) => z.kind === 'pocket' && z.compartment === door).sort((a, b) => b.level - a.level);
-      if (pockets.length) focus(pockets[Math.floor((pockets.length - 1) / 2)].id);
+      // 닫힌 문은 열고, 열린 문(오른쪽 문짝)을 누르면 문 안쪽 전체를 정면으로
+      if (!doors[door]) setDoors((d) => ({ ...d, [door]: true }));
+      else setView({ kind: 'door', door });
       return;
     }
     if (hit.zoneId) {
-      if (view.kind === 'focus' && view.zoneId === hit.zoneId) return;
-      if (view.kind === 'whole' && !doors.freezer && !doors.fridge) return;
-      focus(hit.zoneId);
+      if (view.kind !== 'whole' || (!doors.freezer && !doors.fridge)) return;
+      const z = fridge.zones.find((x) => x.id === hit.zoneId);
+      if (!z || (z.compartment !== 'fridge' && z.compartment !== 'freezer')) return;
+      // 문 포켓은 칸별로 따로 보지 않고 문 전체로
+      if (z.kind === 'pocket') setView({ kind: 'door', door: z.compartment });
+      else focus(z.id);
     }
   };
+
   const onLongPress = (hit: Hit) => {
     if (hit?.lotId) openLot(hit.lotId);
   };
@@ -108,7 +108,7 @@ export default function FridgeOpen() {
       {/* 머리: 뒤로 (칸 보기면 이전/다음 칸) · 제목 없음 */}
       <View style={{ paddingTop: top }}>
         <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 4 }}>
-          <IconBtn icon={ChevronLeft} label={view.kind === 'focus' ? '냉장고 전체' : '주방으로'} onPress={back} />
+          <IconBtn icon={ChevronLeft} label={view.kind === 'whole' ? '주방으로' : '냉장고 전체'} onPress={back} />
           <View style={{ flex: 1 }} />
           <View style={{ width: 44 }} />
         </View>
@@ -136,7 +136,7 @@ export default function FridgeOpen() {
             accent={c.accent}
             editing={false}
             flat
-            pan
+            locked
             bg={kitsch.wall}
             onTap={onTap}
             onLongPress={onLongPress}
