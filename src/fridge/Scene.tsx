@@ -81,7 +81,7 @@ export function FridgeScene(p: Props) {
     const yaw = g.yaw + p.rig.current.yaw;
     const pitch = Math.min(1.5, Math.max(-0.2, g.pitch + p.rig.current.pitch));
     const dist = g.dist * p.rig.current.zoom;
-    const target = new THREE.Vector3(...g.target);
+    const target = new THREE.Vector3(g.target[0] + p.rig.current.panX, g.target[1] + p.rig.current.panY, g.target[2]);
     const pos = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
     if (!cur.current) cur.current = { target: target.clone(), pos: pos.clone() };
     cur.current.target.lerp(target, k);

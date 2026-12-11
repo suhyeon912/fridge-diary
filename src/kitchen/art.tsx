@@ -103,3 +103,30 @@ export function Basket({ width }: { width: number }) {
     </Svg>
   );
 }
+
+/** 주방 냉장고 (정면, viewBox 200 × 556): 위 냉동실 · 아래 냉장실 문. 문 누르기는 바깥에서 */
+export const FRIDGE_SPLIT = 0.34; // 냉동실 문이 차지하는 높이 비율
+export function Fridge2D({ width, height, color }: { width: number; height: number; color: string }) {
+  const W = 200;
+  const H = 556;
+  const foot = 14;
+  const bodyH = H - foot;
+  const split = Math.round(bodyH * FRIDGE_SPLIT);
+  const door = (y: number, h: number, handleTop: boolean) => (
+    <G>
+      <Rect x={8} y={y + 6} width={W - 16} height={h - 12} rx={12} fill={color} stroke={INK} strokeWidth={2.5} />
+      <Path d={`M22 ${y + 14} L${W - 34} ${y + 14}`} stroke="#FFFFFF" strokeOpacity={0.8} strokeWidth={3} strokeLinecap="round" />
+      <Rect x={20} y={handleTop ? y + h - 12 - 26 - Math.min(110, h * 0.42) : y + 26} width={8} height={Math.min(110, h * 0.42)} rx={4} fill="#FFFFFF" stroke={INK} strokeWidth={2} />
+    </G>
+  );
+  return (
+    <Svg width={width} height={height} viewBox={`0 0 ${W} ${H}`}>
+      <Rect x={2} y={2} width={W - 4} height={bodyH - 2} rx={14} fill={color} stroke={INK} strokeWidth={2.5} />
+      {door(2, split, true)}
+      {door(2 + split, bodyH - 2 - split, false)}
+      <Rect x={16} y={bodyH - 2} width={W - 32} height={8} rx={2} fill={INK} />
+      <Rect x={24} y={bodyH + 4} width={14} height={foot - 6} rx={3} fill={INK} />
+      <Rect x={W - 38} y={bodyH + 4} width={14} height={foot - 6} rx={3} fill={INK} />
+    </Svg>
+  );
+}

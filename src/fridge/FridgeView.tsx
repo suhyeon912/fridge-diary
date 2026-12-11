@@ -37,6 +37,10 @@ type Props = {
   locked?: boolean;
   /** 3D 바탕색 */
   bg?: string;
+  /** 조명 없이 평평한 색 (톤 매핑 끄기) */
+  flat?: boolean;
+  /** 끌기 = 시점 옮기기(정면 유지). 없으면 끌기 = 돌리기 */
+  pan?: boolean;
 };
 
 // 웹(dpr 지원)·앱 Canvas 의 props 타입이 조금 달라서 공통으로 묶어요
@@ -96,7 +100,7 @@ export function FridgeView(p: Props) {
     drag.current = { id: d.id, ...zoneNorm(box, local.x, local.z) };
   };
 
-  const g = useRef({ x: 0, y: 0, t: 0, moved: false, mode: 'none' as 'none' | 'orbit' | 'drag' | 'pinch', pinch: 0, zoom0: 1, yaw0: 0, pitch0: 0, long: null as ReturnType<typeof setTimeout> | null });
+  const g = useRef({ x: 0, y: 0, t: 0, moved: false, mode: 'none' as 'none' | 'orbit' | 'drag' | 'pinch', pinch: 0, zoom0: 1, yaw0: 0, pitch0: 0, panX0: 0, panY0: 0, long: null as ReturnType<typeof setTimeout> | null });
 
   const responder = useMemo(
     () =>
@@ -113,6 +117,8 @@ export function FridgeView(p: Props) {
           s.moved = false;
           s.yaw0 = latest.current.rig.current.yaw;
           s.pitch0 = latest.current.rig.current.pitch;
+          s.panX0 = latest.current.rig.current.panX;
+          s.panY0 = latest.current.rig.current.panY;
           s.mode = 'orbit';
           const hit = pick(x, y);
           if (latest.current.editing && hit?.lotId) {
@@ -153,8 +159,15 @@ export function FridgeView(p: Props) {
             dragTo(e.nativeEvent.locationX, e.nativeEvent.locationY);
           } else if (s.mode === 'orbit' && s.moved) {
             const r = latest.current.rig.current;
-            r.yaw = Math.min(LIMITS.yaw, Math.max(-LIMITS.yaw, s.yaw0 - gs.dx * 0.006));
-            r.pitch = Math.min(LIMITS.pitchUp, Math.max(-LIMITS.pitchDown, s.pitch0 + gs.dy * 0.005));
+            if (latest.current.pan) {
+              // 손가락을 따라 화면이 움직이게 (확대할수록 조금씩)
+              const k = 0.0028 * r.zoom;
+              r.panX = Math.min(LIMITS.panX[1], Math.max(LIMITS.panX[0], s.panX0 - gs.dx * k));
+              r.panY = Math.min(LIMITS.panY[1], Math.max(LIMITS.panY[0], s.panY0 + gs.dy * k));
+            } else {
+              r.yaw = Math.min(LIMITS.yaw, Math.max(-LIMITS.yaw, s.yaw0 - gs.dx * 0.006));
+              r.pitch = Math.min(LIMITS.pitchUp, Math.max(-LIMITS.pitchDown, s.pitch0 + gs.dy * 0.005));
+            }
           }
         },
         onPanResponderRelease: () => {
@@ -214,7 +227,7 @@ export function FridgeView(p: Props) {
 
   return (
     <View style={{ flex: 1 }}>
-      <Canvas dpr={[1, 2]} flat={!!p.locked} camera={{ fov: 38, near: 0.05, far: 30, position: [0, 1, 4] }} gl={{ antialias: true }} style={{ flex: 1 }}>
+      <Canvas dpr={[1, 2]} flat={!!(p.flat ?? p.locked)} camera={{ fov: 38, near: 0.05, far: 30, position: [0, 1, 4] }} gl={{ antialias: true }} style={{ flex: 1 }}>
         <FridgeScene
           fridge={p.fridge}
           lots={p.lots}

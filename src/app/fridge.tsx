@@ -1,8 +1,8 @@
 'use no memo'; // 3D·제스처 코드는 ref 를 직접 다뤄서 React Compiler 최적화에서 빼요
-// 열린 냉장고: 주방에서 냉장고 문을 누르면 열려요. 정면 고정.
-// 문 누르기 = 열고 닫기 · 칸 누르기 = 그 칸 크게 · 재료 누르기 = 바구니에 담기/빼기 · 재료 길게 누르기 = 재료 정보
+// 열린 냉장고: 주방에서 냉장고 문을 누르면 열려요. 정면에서 시작해 손으로 자유롭게 둘러봐요.
+// 끌기 = 시점 옮기기 · 두 손가락(휠) = 확대 · 닫힌 문 누르기 = 열기 · 열린 문짝 누르기 = 문 포켓 보기 · 칸 누르기 = 그 칸 크게 · 재료 누르기 = 바구니에 담기/빼기 · 재료 길게 누르기 = 재료 정보
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ChevronLeft } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
@@ -10,10 +10,10 @@ import { FridgeView, type Hit } from '@/fridge/FridgeView';
 import { newRig, type Doors, type View as FView } from '@/fridge/rig';
 import { BasketBar } from '@/kitchen/BasketBar';
 import { useBasket } from '@/lib/basket';
-import { expiryOf, ingredientOf, isUrgent, zoneLabel, zoneOrder } from '@/lib/inventory';
+import { expiryOf, ingredientOf, isUrgent, zoneOrder } from '@/lib/inventory';
 import { useStore } from '@/lib/store';
 import { kitsch } from '@/lib/theme';
-import { Button, IconBtn, Txt, useColors, useTopPad } from '@/ui/kit';
+import { Button, IconBtn, useColors, useTopPad } from '@/ui/kit';
 import { LotRow } from '@/ui/lot';
 
 const openLot = (id: string) => router.push({ pathname: '/lot', params: { id } });
@@ -41,6 +41,8 @@ export default function FridgeOpen() {
     rig.current.yaw = 0;
     rig.current.pitch = 0;
     rig.current.zoom = 1;
+    rig.current.panX = 0;
+    rig.current.panY = 0;
   }, [view]);
 
   const urgent = useMemo(() => new Set(data.lots.filter((l) => isUrgent(expiryOf(l, data.settings.soonDays))).map((l) => l.id)), [data.lots, data.settings.soonDays]);
@@ -64,11 +66,6 @@ export default function FridgeOpen() {
     setDoors((d) => ({ ...d, [comp]: true }));
     setView({ kind: 'focus', zoneId, top: false });
   };
-  const step = (dir: 1 | -1) => {
-    if (!focusZone) return;
-    const i = order.findIndex((z) => z.id === focusZone.id);
-    focus(order[(i + dir + order.length) % order.length].id);
-  };
   const back = () => {
     if (view.kind === 'focus') setView({ kind: 'whole' });
     else if (router.canGoBack()) router.back();
@@ -84,7 +81,13 @@ export default function FridgeOpen() {
     if (hit.door) {
       if (view.kind === 'focus') return;
       const door = hit.door;
-      setDoors((d) => ({ ...d, [door]: !d[door] }));
+      // 닫힌 문은 열고, 열린 문(오른쪽에 살짝 보이는 문짝)을 누르면 문 안쪽 포켓으로 시점이 옮겨가요
+      if (!doors[door]) {
+        setDoors((d) => ({ ...d, [door]: true }));
+        return;
+      }
+      const pockets = fridge.zones.filter((z) => z.kind === 'pocket' && z.compartment === door).sort((a, b) => b.level - a.level);
+      if (pockets.length) focus(pockets[Math.floor((pockets.length - 1) / 2)].id);
       return;
     }
     if (hit.zoneId) {
@@ -103,15 +106,7 @@ export default function FridgeOpen() {
       <View style={{ paddingTop: top }}>
         <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 4 }}>
           <IconBtn icon={ChevronLeft} label={view.kind === 'focus' ? '냉장고 전체' : '주방으로'} onPress={back} />
-          {focusZone ? (
-            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 0 }}>
-              <IconBtn icon={ChevronLeft} label="이전 칸" size={18} onPress={() => step(-1)} />
-              <Txt size={14} weight="semibold" lines={1} center style={{ flexShrink: 1 }}>{zoneLabel(focusZone)}</Txt>
-              <IconBtn icon={ChevronRight} label="다음 칸" size={18} onPress={() => step(1)} />
-            </View>
-          ) : (
-            <View style={{ flex: 1 }} />
-          )}
+          <View style={{ flex: 1 }} />
           <View style={{ width: 44 }} />
         </View>
       </View>
@@ -137,7 +132,8 @@ export default function FridgeOpen() {
             urgent={urgent}
             accent={c.accent}
             editing={false}
-            locked
+            flat
+            pan
             bg={kitsch.wall}
             onTap={onTap}
             onLongPress={onLongPress}

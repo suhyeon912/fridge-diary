@@ -10,12 +10,12 @@ export type View =
 
 export type Doors = { freezer: boolean; fridge: boolean };
 
-/** 사용자가 손으로 돌린 만큼 (뷰가 바뀌면 0으로) */
-export type Rig = { yaw: number; pitch: number; zoom: number; reduceMotion: boolean };
+/** 사용자가 손으로 돌리고(yaw·pitch) 옮긴(panX·panY, m) 만큼 (뷰가 바뀌면 0으로) */
+export type Rig = { yaw: number; pitch: number; zoom: number; panX: number; panY: number; reduceMotion: boolean };
 
-export const newRig = (): Rig => ({ yaw: 0, pitch: 0, zoom: 1, reduceMotion: false });
+export const newRig = (): Rig => ({ yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0, reduceMotion: false });
 
-export const LIMITS = { yaw: 0.6, pitchUp: 0.35, pitchDown: 0.25, zoomMin: 0.55, zoomMax: 1.6 };
+export const LIMITS = { yaw: 0.6, pitchUp: 0.35, pitchDown: 0.25, zoomMin: 0.4, zoomMax: 1.7, panX: [-0.5, 1.0] as const, panY: [-0.9, 0.9] as const };
 
 export const FOV = 38;
 
@@ -54,8 +54,7 @@ export function cameraGoal(f: Fridge, view: View, doors: Doors, aspect: number):
   }
   const open = doors.freezer || doors.fridge;
   if (!open) return { target: [0, r.height / 2, 0], yaw: 0.32, pitch: 0.1, dist: fitDist(DIM.W * 1.6, r.height * 1.38, aspect) };
-  // 문이 열리면 오른쪽으로 펼쳐진 문까지 보이게 조금 오른쪽 · 위에서
-  const y = doors.freezer && !doors.fridge ? r.split + 0.25 : doors.fridge && !doors.freezer ? r.split - 0.35 : r.height / 2;
-  const h = doors.freezer && doors.fridge ? r.height * 1.3 : r.height * 0.85;
-  return { target: [0.22, y, 0.15], yaw: 0, pitch: 0.12, dist: fitDist(DIM.W * 2.2, h, aspect) };
+  // 문이 열리면 열린 칸이 화면 가운데에 꽉 차게 (정면, 살짝 위에서). 열린 문은 오른쪽으로 비켜나요
+  const [y0, y1] = doors.freezer && !doors.fridge ? [r.freezer.bottom - 0.04, r.height] : doors.fridge && !doors.freezer ? [0, r.fridge.top + 0.04] : [0, r.height];
+  return { target: [0, (y0 + y1) / 2, 0.12], yaw: 0, pitch: 0.08, dist: fitDist(DIM.W + 0.1, y1 - y0 + 0.08, aspect) + DIM.D / 2 };
 }

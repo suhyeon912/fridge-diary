@@ -3,7 +3,7 @@ import { Redirect, Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { BasketProvider } from '@/lib/basket';
@@ -13,6 +13,24 @@ import { useColors } from '@/ui/kit';
 import { ToastProvider } from '@/ui/parts';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+/** 화면이 멈추는 오류가 나면 하얀 화면 대신 오류 문구 + 다시 시도 (저장된 재료는 그대로예요) */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  SplashScreen.hideAsync().catch(() => {});
+  const home = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.replace('/');
+    else retry();
+  };
+  return (
+    <View style={{ flex: 1, backgroundColor: '#FFE3EA', alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 }}>
+      <Text style={{ fontSize: 18, fontWeight: '700', color: '#2B2340' }}>화면을 여는 중에 문제가 생겼어요</Text>
+      <Text selectable style={{ fontSize: 12, color: '#5E556B', textAlign: 'center' }}>{String(error?.message ?? error).slice(0, 300)}</Text>
+      <Pressable accessibilityRole="button" onPress={home} style={{ height: 48, paddingHorizontal: 24, borderRadius: 24, backgroundColor: '#2B2340', justifyContent: 'center' }}>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: '#FFFFFF' }}>주방으로 돌아가기</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 // 웹은 global.css 의 woff2 를 쓰고, 앱은 otf 를 불러와요.
 const nativeFonts: Record<string, number> =

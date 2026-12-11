@@ -1,17 +1,14 @@
-'use no memo'; // 3D 냉장고(ref 사용)가 들어 있어서 React Compiler 최적화에서 빼요
-// 주방 (메인): 냉장고 · 실온 선반 · 조리대(밥솥 · 바구니) · 벽 달력 · 토글 메뉴.
+// 주방 (메인): 2.5D 냉장고 · 실온 선반 · 조리대(밥솥 · 바구니) · 벽 달력 · 토글 메뉴.
 // 402 × 726 한 장으로 그리고 화면에 맞게 통째로 줄여요. 화면에 설명 글·라벨은 넣지 않아요.
 import { router } from 'expo-router';
 import { ChefHat, List, ShoppingBag, Utensils, X, type LucideIcon } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, View, type LayoutChangeEvent } from 'react-native';
 
-import { FridgeView, type Hit } from '@/fridge/FridgeView';
-import { newRig } from '@/fridge/rig';
-import { Basket, Counter, Floor, RiceCooker, Shadow, ShelfBoard } from '@/kitchen/art';
+import { Basket, Counter, Floor, Fridge2D, FRIDGE_SPLIT, RiceCooker, Shadow, ShelfBoard } from '@/kitchen/art';
 import { useBasket } from '@/lib/basket';
 import { diffDays, todayKey, toKey } from '@/lib/format';
-import { COOKER, expiryOf, ingredientOf, isUrgent, PANTRY } from '@/lib/inventory';
+import { COOKER, expiryOf, isUrgent, PANTRY } from '@/lib/inventory';
 import { useStore } from '@/lib/store';
 import { kitsch } from '@/lib/theme';
 import { Button, Txt, useColors, useTopPad } from '@/ui/kit';
@@ -28,8 +25,6 @@ const COUNTER_Y = 560;
 const COOKER_AT = { x: 224, w: 78 };
 const BASKET = { x: 308, w: 86 };
 
-const FRONT = { kind: 'front' as const };
-const CLOSED = { freezer: false, fridge: false };
 
 export default function Kitchen() {
   const c = useColors();
@@ -37,10 +32,8 @@ export default function Kitchen() {
   const { data } = useStore();
   const basket = useBasket();
   const fridge = data.fridges[0];
-  const rig = useRef(newRig());
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [menu, setMenu] = useState(false);
-  const [noGL, setNoGL] = useState(false);
 
   const s = box.w ? Math.min(box.w / W, box.h / H) : 0;
   const ox = (box.w - W * s) / 2; // 가운데 맞춤 (작은 폰은 양옆이 남아요)
@@ -56,7 +49,6 @@ export default function Kitchen() {
       .filter((x) => isUrgent(x.e))
       .sort((a, b) => (a.e.days ?? 0) - (b.e.days ?? 0));
   }, [data.lots, data.settings.soonDays]);
-  const urgentIds = useMemo(() => new Set(urgent.map((x) => x.l.id)), [urgent]);
   const picked = data.lots.filter((l) => basket.ids.has(l.id));
   const pantryLots = data.lots.filter((l) => PANTRY.some((z) => z.id === l.zoneId));
   const cookerLots = data.lots.filter((l) => l.zoneId === COOKER);
@@ -68,12 +60,8 @@ export default function Kitchen() {
     if (width !== box.w || height !== box.h) setBox({ w: width, h: height });
   };
 
-  // 냉장고 문을 누르면 그 칸이 열린 냉장고 화면으로
-  const onFridgeTap = (hit: Hit) => {
-    if (!hit) return;
-    const door = hit.door ?? 'fridge';
-    router.push({ pathname: '/fridge', params: { door } });
-  };
+  // 냉장고 문을 누르면 그 문이 열린 냉장고 화면으로
+  const openDoor = (door: 'freezer' | 'fridge') => router.push({ pathname: '/fridge', params: { door } });
 
   const items: { label: string; icon: LucideIcon; go: () => void }[] = [
     { label: '장 본 것', icon: ShoppingBag, go: () => router.push('/add') },
@@ -101,31 +89,11 @@ export default function Kitchen() {
                 <View style={at(FRIDGE.x - 6, FLOOR_Y - 8, FRIDGE.w + 12, 16)}>
                   <Shadow width={(FRIDGE.w + 12) * s} height={16 * s} />
                 </View>
-                <View style={[at(FRIDGE.x, FRIDGE.y, FRIDGE.w, FRIDGE.h), { overflow: 'hidden' }]} accessibilityLabel="냉장고">
-                  {noGL ? (
-                    <Pressable accessibilityRole="button" accessibilityLabel="냉장고 열기" onPress={() => router.push('/fridge')} style={{ flex: 1, margin: 8, borderRadius: 14, borderWidth: 2, borderColor: kitsch.ink, backgroundColor: fridge.bodyColor }} />
-                  ) : (
-                    <FridgeView
-                      fridge={fridge}
-                      lots={data.lots}
-                      ingredient={(id) => ingredientOf(data, id)}
-                      stickers={data.stickers}
-                      view={FRONT}
-                      doors={CLOSED}
-                      rig={rig}
-                      selectedId={null}
-                      picked={basket.ids}
-                      urgent={urgentIds}
-                      accent={c.accent}
-                      editing={false}
-                      locked
-                      bg={kitsch.wall}
-                      onTap={onFridgeTap}
-                      onLongPress={() => {}}
-                      onMove={() => {}}
-                      onNoGL={() => setNoGL(true)}
-                    />
-                  )}
+                {/* 2.5D 냉장고: 문을 누르면 그 문이 열린 3D 냉장고로 (3D는 열린 화면에서만 → 가볍고 안정적) */}
+                <View style={at(FRIDGE.x, FRIDGE.y, FRIDGE.w, FRIDGE.h)}>
+                  <Fridge2D width={FRIDGE.w * s} height={FRIDGE.h * s} color={fridge.bodyColor} />
+                  <Pressable accessibilityRole="button" accessibilityLabel="냉동실 열기" onPress={() => openDoor('freezer')} style={{ position: 'absolute', left: 0, top: 0, right: 0, height: FRIDGE.h * s * FRIDGE_SPLIT }} />
+                  <Pressable accessibilityRole="button" accessibilityLabel="냉장실 열기" onPress={() => openDoor('fridge')} style={{ position: 'absolute', left: 0, top: FRIDGE.h * s * FRIDGE_SPLIT, right: 0, bottom: 0 }} />
                 </View>
 
                 {/* 문에 붙은 임박 메모 (소비기한 가까운 재료가 있을 때만) */}
