@@ -15,7 +15,7 @@ import { qtyText } from '@/ui/lot';
 import { useToast } from '@/ui/parts';
 
 const COOK_IN: [string, string][] = [
-  ['밥 지었어', '밥 지었어'],
+  ['밥', '밥'],
   ['누룽지', '누룽지 밥솥'],
   ['카스테라', '카스테라 밥솥'],
   ['찐 고구마', '고구마 밥솥'],
@@ -59,7 +59,7 @@ export default function Cooker() {
         {/* 밥솥에 넣는 것: 누르면 한 줄 입력으로 (양은 거기서 정해요) */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 420 }}>
           {COOK_IN.map(([label, text]) => (
-            <Button key={label} label={label} kind={label === '밥 지었어' ? 'primary' : 'ghost'} onPress={() => router.push({ pathname: '/quick', params: { text } })} style={{ height: 44, paddingHorizontal: 16 }} />
+            <Button key={label} label={label} kind={label === '밥' ? 'primary' : 'ghost'} onPress={() => router.push({ pathname: '/quick', params: { text } })} style={{ height: 44, paddingHorizontal: 16 }} />
           ))}
         </View>
       </ScrollView>
