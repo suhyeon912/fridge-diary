@@ -95,13 +95,13 @@ export function FridgeScene(p: Props) {
     }
   });
 
-  /** 포커스 중일 때 다른 칸은 흐리게(위에서 보기면 위쪽은 숨김) */
+  // 칸을 크게 봐도 다른 칸 재료는 그대로 보여요 (손으로 옮겨 다른 칸도 바로 볼 수 있게). 위에서 보기일 때만 가리는 칸을 숨겨요
   const zoneLook = (z: Zone, b: ZoneBox): 'on' | 'dim' | 'off' => {
-    if (!focusZone || !focusBox) return 'on';
+    if (!focusZone || !focusBox || !top) return 'on';
     if (z.id === focusZone.id) return 'on';
-    if (b.parent !== focusBox.parent) return top ? 'off' : 'dim';
-    if (top && b.floor[1] > focusBox.floor[1] + 0.01) return 'off';
-    return 'dim';
+    if (b.parent !== focusBox.parent) return 'off';
+    if (b.floor[1] > focusBox.floor[1] + 0.01) return 'off';
+    return 'on';
   };
 
   const body = fridge.bodyColor;

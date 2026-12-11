@@ -42,7 +42,10 @@ export default function FridgeOpen() {
     rig.current.pitch = 0;
     rig.current.zoom = 1;
     rig.current.panX = 0;
-    rig.current.panY = 0;
+    // 칸을 크게 볼 때 아래 재료 목록에 가리지 않게 칸을 화면 위쪽으로
+    const z = view.kind === 'focus' ? fridge?.zones.find((x) => x.id === view.zoneId) : undefined;
+    rig.current.panY = z && data.lots.some((l) => l.zoneId === z.id) ? -(Math.min(z.height, 0.3) + 0.25) * 0.22 : 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
   const urgent = useMemo(() => new Set(data.lots.filter((l) => isUrgent(expiryOf(l, data.settings.soonDays))).map((l) => l.id)), [data.lots, data.settings.soonDays]);
@@ -141,18 +144,17 @@ export default function FridgeOpen() {
             onNoGL={() => setNoGL(true)}
           />
         )}
+        {/* 칸 보기: 이 칸 재료 목록 (누르기 = 바구니, 길게 = 정보). 3D 위에 겹쳐서 3D 크기가 바뀌지 않게 */}
+        {focusZone && zoneLots.length ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '38%', backgroundColor: c.surface, borderTopWidth: 2, borderTopColor: kitsch.ink }}>
+            <ScrollView contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 6 }}>
+              {zoneLots.map((l, i) => (
+                <LotRow key={l.id} lot={l} soonDays={data.settings.soonDays} stickers={data.stickers} sub={l.z < 0.34 ? '앞쪽' : l.z > 0.66 ? '뒤쪽' : '가운데'} picked={basket.ids.has(l.id)} last={i === zoneLots.length - 1} onPress={() => basket.toggle(l.id)} onLongPress={() => openLot(l.id)} />
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
       </View>
-
-      {/* 칸 보기: 이 칸 재료 목록 (누르기 = 바구니, 길게 = 정보) */}
-      {focusZone && zoneLots.length ? (
-        <View style={{ maxHeight: '34%', backgroundColor: c.surface, borderTopWidth: 2, borderTopColor: kitsch.ink }}>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 6 }}>
-            {zoneLots.map((l, i) => (
-              <LotRow key={l.id} lot={l} soonDays={data.settings.soonDays} stickers={data.stickers} sub={l.z < 0.34 ? '앞쪽' : l.z > 0.66 ? '뒤쪽' : '가운데'} picked={basket.ids.has(l.id)} last={i === zoneLots.length - 1} onPress={() => basket.toggle(l.id)} onLongPress={() => openLot(l.id)} />
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
 
       <BasketBar />
     </View>
