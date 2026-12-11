@@ -83,7 +83,9 @@ node design/figma-plugin/build.mjs
 | Ingredient/Sticker | State: Default/Selected/Dragging | Asset(스티커 교체), Expiry dot |
 | Ingredient/Card | State: Default/Selected × Picked | Name, Meta, Asset |
 | Recipe/Card | Match: Ready/Missing | Title, Time, Missing, Selected match, Image |
-| Recipe/Basket | State: Empty/Filled | — |
+| Recipe/Vat | State: Empty/Filled | — (밧드 바닥 = 가로 10~89% · 세로 25~75%) |
+| Recipe/SheetItem | Need: Have/Missing × Count: 1/2/3 | Name, Tag, Asset |
+| Recipe/SheetSeasoning | — | Name, Amount, Asset |
 | BottomBar | — (Button LG 포함) | — |
 | Fridge/Viewport | State: Closed/Open/Loading/Error | — |
 | Fridge/ZonePanel | — (바텀시트 대신) | — |
@@ -106,7 +108,7 @@ node design/figma-plugin/build.mjs
 | Label | Status/Expiration · Status/Need |
 | Navigation | TopBar · Navigation/TabItem · Navigation/Bottom · List/Row · FAB · Toast · BottomBar |
 | Ingredient | Ingredient/Sticker · Ingredient/Card |
-| Recipe | Recipe/Card · Recipe/Basket · EmptyState |
+| Recipe | Recipe/Card · Recipe/Vat · Recipe/SheetItem · Recipe/SheetSeasoning · EmptyState |
 | Fridge | Fridge/Viewport · Fridge/ZonePanel |
 | Graphic Assets | Icon · Sticker · Fridge Render |
 | Screens | 머리띠 아래에 화면 프레임 (프로토타입 연결 때문에 보드 밖 최상위 프레임으로 둬요) |
@@ -269,11 +271,11 @@ node design/figma-plugin/build.mjs
 | 위에서 보기 | Fridge/ShelfTop | Viewport(렌더 교체), Ingredient/Sticker |
 | 꾸미기·구조 | Fridge/Decorate, Fridge/EditLayout | Fridge Appearance 변수, Chip, Segmented |
 | 재고 | Ingredient/List, Ingredient/Add | TextField, Chip, QtyStepper, BottomBar |
-| 레시피 | Recipe/Select → Recipe/Filters → Recipe/Results → Recipe/Detail → 요리 완료 확인 | Sticker(Selected), Basket, Segmented, Row, Recipe/Card, Status/Need, Toast |
+| 레시피 | Recipe/Select → Recipe/Filters → Recipe/Results → Recipe/Detail → 요리 완료 확인 | Sticker(Selected), Vat, SheetItem, Segmented, Row, Recipe/Card, Status/Need, Toast |
 | 스티커 만들기 | Sticker/Create: 촬영/앨범 → 배경 제거(로딩) → 스타일 → 미리보기 → 저장 · 실패/재시도 | Viewport(Loading/Error), EmptyState, Button |
 | 장보기 | Shopping/List | Row, Chip, Button |
 
-예시로 만들어 둔 화면은 **Fridge/Closed**, **Recipe/Results**, **Recipe/Detail**이에요. 이걸 복제해서 나머지를 만들면 빨라요.
+예시로 만들어 둔 화면은 **Fridge/Closed**, **Recipe/Results**, **Recipe/Detail**(레시피 종이), **Pick/Vat**(밧드에 담기)이에요. 이걸 복제해서 나머지를 만들면 빨라요.
 
 ### 5-7. 프로토타입
 

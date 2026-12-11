@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { TabList, TabSlot, TabTrigger, Tabs, type TabListProps, type TabTriggerSlotProps } from 'expo-router/ui';
-import { BookHeart, ChefHat, Plus, Refrigerator, ShoppingBasket, type LucideIcon } from 'lucide-react-native';
+import { BookHeart, ChefHat, CookingPot, Plus, ShoppingBasket, type LucideIcon } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,7 +9,7 @@ import { Txt, useBottomPad, useColors, useWide } from '@/ui/kit';
 
 // 탭 목록: 앱마다 바꿔요 (이름 = src/app/(tabs) 안의 파일 이름)
 const TABS: { name: string; href: '/' | '/recipes' | '/shopping' | '/library'; label: string; icon: LucideIcon }[] = [
-  { name: 'index', href: '/', label: '냉장고', icon: Refrigerator },
+  { name: 'index', href: '/', label: '주방', icon: CookingPot },
   { name: 'recipes', href: '/recipes', label: '레시피', icon: ChefHat },
   { name: 'shopping', href: '/shopping', label: '장보기', icon: ShoppingBasket },
   { name: 'library', href: '/library', label: '보관함', icon: BookHeart },
@@ -61,7 +61,7 @@ function NarrowBar({ children, ...props }: TabListProps) {
   const c = useColors();
   const bottom = useBottomPad();
   return (
-    <View {...props} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.bg, paddingTop: 2, paddingBottom: bottom, height: 54 + bottom }}>
+    <View {...props} style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.bg, paddingTop: 2, paddingBottom: bottom, height: 50 + bottom }}>
       {children}
     </View>
   );
@@ -80,9 +80,8 @@ function TabButton({ icon: Icon, label, wide, isFocused, ...rest }: TabTriggerSl
     );
   }
   return (
-    <Pressable {...props} accessibilityRole="tab" accessibilityState={{ selected: isFocused }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 4 }}>
+    <Pressable {...props} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: isFocused }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
       <Icon size={24} color={color} strokeWidth={1.75} />
-      <Txt size={11} weight={isFocused ? 'semibold' : 'medium'} color={color} style={{ lineHeight: 14 }}>{label}</Txt>
     </Pressable>
   );
 }

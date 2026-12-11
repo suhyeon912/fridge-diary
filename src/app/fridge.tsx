@@ -1,0 +1,164 @@
+'use no memo'; // 3D·제스처 코드는 ref 를 직접 다뤄서 React Compiler 최적화에서 빼요
+// 열린 냉장고: 주방에서 냉장고 문을 누르면 열려요. 정면 고정.
+// 문 누르기 = 열고 닫기 · 칸 누르기 = 그 칸 크게 · 재료 누르기 = 바구니에 담기/빼기 · 재료 길게 누르기 = 재료 정보
+import { router, useLocalSearchParams } from 'expo-router';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+
+import { FridgeView, type Hit } from '@/fridge/FridgeView';
+import { newRig, type Doors, type View as FView } from '@/fridge/rig';
+import { BasketBar } from '@/kitchen/BasketBar';
+import { useBasket } from '@/lib/basket';
+import { expiryOf, ingredientOf, isUrgent, zoneLabel, zoneOrder } from '@/lib/inventory';
+import { useStore } from '@/lib/store';
+import { kitsch } from '@/lib/theme';
+import { Button, IconBtn, Txt, useColors, useTopPad } from '@/ui/kit';
+import { LotRow } from '@/ui/lot';
+
+const openLot = (id: string) => router.push({ pathname: '/lot', params: { id } });
+
+export default function FridgeOpen() {
+  const params = useLocalSearchParams<{ door?: string; lotId?: string }>();
+  const c = useColors();
+  const top = useTopPad();
+  const { data } = useStore();
+  const fridge = data.fridges[0];
+  const rig = useRef(newRig());
+  const basket = useBasket();
+
+  // 주방의 임박 메모에서 열면 그 재료 칸으로
+  const start = (() => {
+    const lot = params.lotId ? data.lots.find((l) => l.id === params.lotId) : undefined;
+    const zone = lot && fridge?.zones.find((z) => z.id === lot.zoneId);
+    return lot && zone ? { lot, zone } : undefined;
+  })();
+  const [view, setView] = useState<FView>(start ? { kind: 'focus', zoneId: start.zone.id, top: false } : { kind: 'whole' });
+  const [doors, setDoors] = useState<Doors>(start ? { freezer: start.zone.compartment === 'freezer', fridge: start.zone.compartment === 'fridge' } : { freezer: params.door === 'freezer', fridge: params.door !== 'freezer' });
+  const [noGL, setNoGL] = useState(false);
+  // 보기가 바뀌면 시점은 처음으로
+  useEffect(() => {
+    rig.current.yaw = 0;
+    rig.current.pitch = 0;
+    rig.current.zoom = 1;
+  }, [view]);
+
+  const urgent = useMemo(() => new Set(data.lots.filter((l) => isUrgent(expiryOf(l, data.settings.soonDays))).map((l) => l.id)), [data.lots, data.settings.soonDays]);
+
+  if (!fridge) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 }}>
+        <Button label="냉장고 들이기" onPress={() => router.replace('/welcome')} style={{ alignSelf: 'stretch' }} />
+      </View>
+    );
+  }
+
+  const order = zoneOrder(fridge);
+  const focusZone = view.kind === 'focus' ? fridge.zones.find((z) => z.id === view.zoneId) : undefined;
+  const zoneLots = focusZone ? data.lots.filter((l) => l.zoneId === focusZone.id).sort((a, b) => a.z - b.z) : [];
+
+  const focus = (zoneId: string) => {
+    const z = fridge.zones.find((x) => x.id === zoneId);
+    if (!z || (z.compartment !== 'fridge' && z.compartment !== 'freezer')) return;
+    const comp = z.compartment;
+    setDoors((d) => ({ ...d, [comp]: true }));
+    setView({ kind: 'focus', zoneId, top: false });
+  };
+  const step = (dir: 1 | -1) => {
+    if (!focusZone) return;
+    const i = order.findIndex((z) => z.id === focusZone.id);
+    focus(order[(i + dir + order.length) % order.length].id);
+  };
+  const back = () => {
+    if (view.kind === 'focus') setView({ kind: 'whole' });
+    else if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+
+  const onTap = (hit: Hit) => {
+    if (!hit) return;
+    if (hit.lotId) {
+      basket.toggle(hit.lotId);
+      return;
+    }
+    if (hit.door) {
+      if (view.kind === 'focus') return;
+      const door = hit.door;
+      setDoors((d) => ({ ...d, [door]: !d[door] }));
+      return;
+    }
+    if (hit.zoneId) {
+      if (view.kind === 'focus' && view.zoneId === hit.zoneId) return;
+      if (view.kind === 'whole' && !doors.freezer && !doors.fridge) return;
+      focus(hit.zoneId);
+    }
+  };
+  const onLongPress = (hit: Hit) => {
+    if (hit?.lotId) openLot(hit.lotId);
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: kitsch.wall }}>
+      {/* 머리: 뒤로 (칸 보기면 이전/다음 칸) · 제목 없음 */}
+      <View style={{ paddingTop: top }}>
+        <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 4 }}>
+          <IconBtn icon={ChevronLeft} label={view.kind === 'focus' ? '냉장고 전체' : '주방으로'} onPress={back} />
+          {focusZone ? (
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 0 }}>
+              <IconBtn icon={ChevronLeft} label="이전 칸" size={18} onPress={() => step(-1)} />
+              <Txt size={14} weight="semibold" lines={1} center style={{ flexShrink: 1 }}>{zoneLabel(focusZone)}</Txt>
+              <IconBtn icon={ChevronRight} label="다음 칸" size={18} onPress={() => step(1)} />
+            </View>
+          ) : (
+            <View style={{ flex: 1 }} />
+          )}
+          <View style={{ width: 44 }} />
+        </View>
+      </View>
+
+      <View style={{ flex: 1 }}>
+        {noGL ? (
+          <ScrollView contentContainerStyle={{ padding: 8 }}>
+            {order.flatMap((z) => data.lots.filter((l) => l.zoneId === z.id)).map((l, i, all) => (
+              <LotRow key={l.id} lot={l} soonDays={data.settings.soonDays} stickers={data.stickers} picked={basket.ids.has(l.id)} last={i === all.length - 1} onPress={() => basket.toggle(l.id)} />
+            ))}
+          </ScrollView>
+        ) : (
+          <FridgeView
+            fridge={fridge}
+            lots={data.lots}
+            ingredient={(id) => ingredientOf(data, id)}
+            stickers={data.stickers}
+            view={view}
+            doors={doors}
+            rig={rig}
+            selectedId={null}
+            picked={basket.ids}
+            urgent={urgent}
+            accent={c.accent}
+            editing={false}
+            locked
+            bg={kitsch.wall}
+            onTap={onTap}
+            onLongPress={onLongPress}
+            onMove={() => {}}
+            onNoGL={() => setNoGL(true)}
+          />
+        )}
+      </View>
+
+      {/* 칸 보기: 이 칸 재료 목록 (누르기 = 바구니, 길게 = 정보) */}
+      {focusZone && zoneLots.length ? (
+        <View style={{ maxHeight: '34%', backgroundColor: c.surface, borderTopWidth: 2, borderTopColor: kitsch.ink }}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 8, paddingVertical: 6 }}>
+            {zoneLots.map((l, i) => (
+              <LotRow key={l.id} lot={l} soonDays={data.settings.soonDays} stickers={data.stickers} sub={l.z < 0.34 ? '앞쪽' : l.z > 0.66 ? '뒤쪽' : '가운데'} picked={basket.ids.has(l.id)} last={i === zoneLots.length - 1} onPress={() => basket.toggle(l.id)} onLongPress={() => openLot(l.id)} />
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
+      <BasketBar />
+    </View>
+  );
+}

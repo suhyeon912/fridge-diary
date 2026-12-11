@@ -35,6 +35,7 @@ type Props = {
   picked: Set<string>;
   urgent: Set<string>;
   accent: string;
+  bg?: string;
   onReady: (api: SceneApi) => void;
 };
 
@@ -128,22 +129,34 @@ export function FridgeScene(p: Props) {
 
   return (
     <>
-      <color attach="background" args={[kitsch.cream]} />
+      <color attach="background" args={[p.bg ?? kitsch.cream]} />
       <hemisphereLight args={['#FFFDF5', '#E9DFC6', 1.25]} />
+      {/* 주방 정면: 하얀 몸체가 회색으로 보이지 않게 밝게 · 평평하게 */}
+      {view.kind === 'front' ? <ambientLight intensity={1.1} /> : null}
       <directionalLight position={[1.6, 3, 2.4]} intensity={1.35} />
       <directionalLight position={[-2, 1.5, 1]} intensity={0.35} />
       <pointLight position={[0, r.fridge.top - 0.1, 0.1]} intensity={p.doors.fridge || focusZone?.compartment === 'fridge' ? 0.8 : 0} distance={1.4} color="#FFF6DD" />
       <pointLight position={[0, r.freezer.top - 0.08, 0.1]} intensity={p.doors.freezer || focusZone?.compartment === 'freezer' ? 0.6 : 0} distance={1} color="#EAF6FF" />
 
       {/* 바닥과 그림자 */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, -0.001, 0]}>
-        <circleGeometry args={[3, 48]} />
-        <meshStandardMaterial color="#F4EAD2" />
-      </mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.001, 0.05]} scale={[1.25, 0.9, 1]}>
-        <circleGeometry args={[0.5, 40]} />
-        <meshBasicMaterial color="#34352E" transparent opacity={0.12} depthWrite={false} />
-      </mesh>
+      {view.kind !== 'front' ? (
+        <mesh rotation-x={-Math.PI / 2} position={[0, -0.001, 0]}>
+          <circleGeometry args={[3, 48]} />
+          <meshStandardMaterial color={p.bg ? kitsch.floor : '#F4EAD2'} />
+        </mesh>
+      ) : null}
+      {view.kind !== 'front' ? (
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.001, 0.05]} scale={[1.25, 0.9, 1]}>
+          <circleGeometry args={[0.5, 40]} />
+          <meshBasicMaterial color="#34352E" transparent opacity={0.12} depthWrite={false} />
+        </mesh>
+      ) : (
+        // 주방 정면: 문 뒤 잉크색 판 → 문 둘레 · 문 사이에 외곽선처럼 보여요 (2.5D 그림과 어울리게)
+        <mesh position={[0, (DIM.base + r.height) / 2, DIM.D / 2 + 0.0005]}>
+          <planeGeometry args={[DIM.W + 0.024, r.height - DIM.base + 0.024]} />
+          <meshBasicMaterial color={kitsch.ink} />
+        </mesh>
+      )}
 
       {/* 몸체 */}
       <group>

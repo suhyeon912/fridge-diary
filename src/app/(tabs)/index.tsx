@@ -1,263 +1,263 @@
-'use no memo'; // 3D·제스처 코드는 ref 를 직접 다뤄서 React Compiler 최적화에서 빼요
-// 냉장고 탭: 냉장고 자체가 메인 화면이에요.
-// 닫힌 냉장고 → 문 열기 → 칸 누르기(카메라 포커스) → 재료 선택 · 위치 편집. 칸 목록 패널은 화면 아래에 붙어 있어요 (바텀시트 아님).
+'use no memo'; // 3D 냉장고(ref 사용)가 들어 있어서 React Compiler 최적화에서 빼요
+// 주방 (메인): 냉장고 · 실온 선반 · 조리대(밥솥 · 바구니) · 벽 달력 · 토글 메뉴.
+// 402 × 726 한 장으로 그리고 화면에 맞게 통째로 줄여요. 화면에 설명 글·라벨은 넣지 않아요.
 import { router } from 'expo-router';
-import { ChefHat, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Eye, List, Move, Plus } from 'lucide-react-native';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ChefHat, List, ShoppingBag, Utensils, X, type LucideIcon } from 'lucide-react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Pressable, View, type LayoutChangeEvent } from 'react-native';
 
 import { FridgeView, type Hit } from '@/fridge/FridgeView';
-import { newRig, type Doors, type View as FView } from '@/fridge/rig';
-import { expiryOf, ingredientOf, isUrgent, summary, zoneLabel, zoneOrder } from '@/lib/inventory';
+import { newRig } from '@/fridge/rig';
+import { Basket, Counter, Floor, RiceCooker, Shadow, ShelfBoard } from '@/kitchen/art';
 import { useBasket } from '@/lib/basket';
+import { diffDays, todayKey, toKey } from '@/lib/format';
+import { COOKER, expiryOf, ingredientOf, isUrgent, PANTRY } from '@/lib/inventory';
 import { useStore } from '@/lib/store';
-import { Button, IconBtn, Txt, useColors, useTopPad, useWide } from '@/ui/kit';
-import { LotRow } from '@/ui/lot';
-import { useToast } from '@/ui/parts';
+import { kitsch } from '@/lib/theme';
+import { Button, Txt, useColors, useTopPad } from '@/ui/kit';
+import { StickerImage } from '@/ui/lot';
 
-export default function FridgeTab() {
+/** 디자인 기준 크기 */
+const W = 402;
+const H = 726;
+const FLOOR_Y = 668;
+/** 자리 (디자인 단위) */
+const FRIDGE = { x: 12, y: 112, w: 200, h: FLOOR_Y - 112 };
+const SHELF = { x: 226, w: 164, ys: [256, 372] };
+const COUNTER_Y = 560;
+const COOKER_AT = { x: 224, w: 78 };
+const BASKET = { x: 308, w: 86 };
+
+const FRONT = { kind: 'front' as const };
+const CLOSED = { freezer: false, fridge: false };
+
+export default function Kitchen() {
   const c = useColors();
-  const wide = useWide();
   const top = useTopPad();
-  const toast = useToast();
-  const { data, placeLot } = useStore();
+  const { data } = useStore();
+  const basket = useBasket();
   const fridge = data.fridges[0];
   const rig = useRef(newRig());
-
-  const [view, setViewState] = useState<FView>({ kind: 'whole' });
-  const [doors, setDoors] = useState<Doors>({ freezer: false, fridge: false });
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [menu, setMenu] = useState(false);
   const [noGL, setNoGL] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const basket = useBasket();
 
-  const s = summary(data);
-  const urgent = useMemo(() => new Set(data.lots.filter((l) => isUrgent(expiryOf(l, data.settings.soonDays))).map((l) => l.id)), [data.lots, data.settings.soonDays]);
-  const ingredient = (id: string) => ingredientOf(data, id);
+  const s = box.w ? Math.min(box.w / W, box.h / H) : 0;
+  const ox = (box.w - W * s) / 2; // 가운데 맞춤 (작은 폰은 양옆이 남아요)
+  const oy = Math.max(0, box.h - H * s); // 바닥에 붙여요
+  const at = (x: number, y: number, w?: number, h?: number) => ({ position: 'absolute' as const, left: ox + x * s, top: oy + y * s, width: w === undefined ? undefined : w * s, height: h === undefined ? undefined : h * s });
+  /** 화면 위쪽에 붙는 것 (달력 · 토글 메뉴): 키 큰 폰에서도 위에 */
+  const atTop = (x: number, y: number, w?: number, h?: number) => ({ ...at(x, y, w, h), top: y * s });
 
-  if (!fridge) {
-    return (
-      <View style={{ flex: 1, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 }}>
-        <Txt size={18} weight="bold">냉장고가 아직 없어요</Txt>
-        <Button label="냉장고 만들기" onPress={() => router.push('/welcome')} style={{ alignSelf: 'stretch' }} />
-      </View>
-    );
-  }
+  const urgent = useMemo(() => {
+    const soon = data.settings.soonDays;
+    return data.lots
+      .map((l) => ({ l, e: expiryOf(l, soon) }))
+      .filter((x) => isUrgent(x.e))
+      .sort((a, b) => (a.e.days ?? 0) - (b.e.days ?? 0));
+  }, [data.lots, data.settings.soonDays]);
+  const urgentIds = useMemo(() => new Set(urgent.map((x) => x.l.id)), [urgent]);
+  const picked = data.lots.filter((l) => basket.ids.has(l.id));
+  const pantryLots = data.lots.filter((l) => PANTRY.some((z) => z.id === l.zoneId));
+  const cookerLots = data.lots.filter((l) => l.zoneId === COOKER);
+  // 밥솥에 2일 넘게 둔 음식
+  const cookerOld = cookerLots.some((l) => diffDays(l.purchasedAt ?? toKey(new Date(l.createdAt)), todayKey()) >= 2);
 
-  const order = zoneOrder(fridge);
-  const focusZone = view.kind === 'focus' ? fridge.zones.find((z) => z.id === view.zoneId) : undefined;
-  const zoneLots = focusZone ? data.lots.filter((l) => l.zoneId === focusZone.id).sort((a, b) => a.z - b.z) : [];
-
-  const setView = (v: FView) => {
-    rig.current.yaw = 0;
-    rig.current.pitch = 0;
-    rig.current.zoom = 1;
-    setViewState(v);
-  };
-  const focus = (zoneId: string, top = false) => {
-    const z = fridge.zones.find((x) => x.id === zoneId);
-    if (!z) return;
-    setDoors((d) => ({ ...d, [z.compartment]: true }));
-    setView({ kind: 'focus', zoneId, top });
-    setPanelOpen(true);
-  };
-  const step = (dir: 1 | -1) => {
-    if (!focusZone) return;
-    const i = order.findIndex((z) => z.id === focusZone.id);
-    const next = order[(i + dir + order.length) % order.length];
-    setSelectedId(null);
-    setEditing(false);
-    focus(next.id, view.kind === 'focus' && view.top);
-  };
-  const back = () => {
-    setEditing(false);
-    setSelectedId(null);
-    setView({ kind: 'whole' });
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    if (width !== box.w || height !== box.h) setBox({ w: width, h: height });
   };
 
-  const onTap = (hit: Hit) => {
-    if (!hit) {
-      if (!editing) setSelectedId(null);
-      return;
-    }
-    if (hit.lotId) {
-      const lot = data.lots.find((l) => l.id === hit.lotId);
-      if (!lot) return;
-      // 요리 재료 고르기: 누르면 바구니에 넣고 빼요 (칸을 옮겨도 유지)
-      if (picking) {
-        basket.toggle(lot.id);
-        setSelectedId(lot.id);
-        return;
-      }
-      setSelectedId(lot.id);
-      if (view.kind !== 'focus' || view.zoneId !== lot.zoneId) focus(lot.zoneId, view.kind === 'focus' && view.top);
-      setPanelOpen(true);
-      return;
-    }
-    if (hit.door) {
-      if (view.kind === 'focus') return;
-      setDoors((d) => ({ ...d, [hit.door!]: !d[hit.door!] }));
-      return;
-    }
-    if (hit.zoneId) {
-      if (view.kind === 'focus' && view.zoneId === hit.zoneId) return;
-      if (view.kind === 'whole' && !doors.freezer && !doors.fridge) return;
-      setSelectedId(null);
-      setEditing(false);
-      focus(hit.zoneId, view.kind === 'focus' && view.top);
-    }
+  // 냉장고 문을 누르면 그 칸이 열린 냉장고 화면으로
+  const onFridgeTap = (hit: Hit) => {
+    if (!hit) return;
+    const door = hit.door ?? 'fridge';
+    router.push({ pathname: '/fridge', params: { door } });
   };
 
-  const onLongPress = (hit: Hit) => {
-    if (!hit?.lotId) return;
-    const lot = data.lots.find((l) => l.id === hit.lotId);
-    if (!lot) return;
-    setSelectedId(lot.id);
-    if (view.kind !== 'focus' || view.zoneId !== lot.zoneId) focus(lot.zoneId);
-    setEditing(true);
-    toast('위치 편집 중');
-  };
-
-  const anyOpen = doors.freezer || doors.fridge;
-  const pill = (label: string, onPress: () => void, on?: boolean, icon?: ReactNode) => (
-    <Pressable
-      key={label}
-      accessibilityRole="button"
-      accessibilityState={{ selected: on }}
-      onPress={onPress}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: on ? c.accent : c.bg, borderWidth: 1, borderColor: on ? c.accent : c.line, opacity: pressed ? 0.8 : 1 })}>
-      {icon}
-      <Txt size={14} weight="semibold" color={on ? c.onAccent : c.ink}>{label}</Txt>
-    </Pressable>
-  );
-
-  const panel = focusZone ? (
-    <View style={{ backgroundColor: c.bg, borderTopWidth: wide ? 0 : 1, borderLeftWidth: wide ? 1 : 0, borderColor: c.line, width: wide ? 360 : undefined, height: wide ? undefined : panelOpen ? '42%' : undefined }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={panelOpen ? '목록 접기' : '목록 펼치기'} onPress={() => setPanelOpen(!panelOpen)} disabled={wide} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 52, paddingHorizontal: 16 }}>
-        <Txt size={15} weight="bold" lines={1} style={{ flexShrink: 1 }}>{focusZone.name}</Txt>
-        <Txt size={13} muted num>{zoneLots.length}개</Txt>
-        <View style={{ flex: 1 }} />
-        {!wide ? panelOpen ? <ChevronDown size={20} color={c.muted} strokeWidth={1.75} /> : <ChevronUp size={20} color={c.muted} strokeWidth={1.75} /> : null}
-      </Pressable>
-      {panelOpen || wide ? (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 16 }}>
-          {zoneLots.length === 0 ? (
-            <View style={{ alignItems: 'center', gap: 10, paddingVertical: 20 }}>
-              <Txt size={14} muted>이 칸은 비어 있어요</Txt>
-              <Button label="여기에 재료 넣기" icon={Plus} onPress={() => router.push({ pathname: '/add', params: { zoneId: focusZone.id } })} style={{ height: 44, paddingHorizontal: 16 }} />
-            </View>
-          ) : (
-            zoneLots.map((l, i) => (
-              <LotRow
-                key={l.id}
-                lot={l}
-                soonDays={data.settings.soonDays}
-                stickers={data.stickers}
-                sub={l.z < 0.34 ? '앞쪽' : l.z > 0.66 ? '뒤쪽' : '가운데'}
-                selected={selectedId === l.id}
-                last={i === zoneLots.length - 1}
-                picked={basket.ids.has(l.id)}
-                onPress={() => (picking ? basket.toggle(l.id) : selectedId === l.id ? router.push({ pathname: '/lot', params: { id: l.id } }) : setSelectedId(l.id))}
-              />
-            ))
-          )}
-        </ScrollView>
-      ) : null}
-    </View>
-  ) : null;
+  const items: { label: string; icon: LucideIcon; go: () => void }[] = [
+    { label: '장 본 것', icon: ShoppingBag, go: () => router.push('/add') },
+    { label: '재고 목록', icon: List, go: () => router.push('/inventory') },
+  ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
-      {/* 머리: 냉장고 이름 + 최소 요약 */}
-      <View style={{ paddingTop: top, backgroundColor: c.bg }}>
-        <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Txt size={18} weight="bold" lines={1}>{fridge.name}</Txt>
-            <Txt size={12} muted num lines={1}>
-              재료 {s.kinds}종{s.urgent ? <Txt size={12} weight="semibold" color={c.danger}>{` · 임박 ${s.urgent}`}</Txt> : null}
-            </Txt>
-          </View>
-          <IconBtn icon={List} label="전체 재고 목록" onPress={() => router.push('/inventory')} />
-          <IconBtn icon={Plus} label="재료 넣기" color={c.accent} onPress={() => router.push({ pathname: '/add', params: focusZone ? { zoneId: focusZone.id } : {} })} />
-        </View>
-      </View>
-
-      <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
-        <View style={{ flex: 1 }}>
-          {noGL ? (
-            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 }}>
-              <Txt size={15} weight="semibold">이 기기에서는 3D 냉장고를 열 수 없어요</Txt>
-              <Button label="재고 목록으로 보기" onPress={() => router.push('/inventory')} style={{ alignSelf: 'stretch' }} />
+    <View style={{ flex: 1, backgroundColor: kitsch.wall, paddingTop: top }}>
+      <View style={{ flex: 1 }} onLayout={onLayout}>
+        {s > 0 ? (
+          <>
+            {/* 바닥: 화면 폭 전체 */}
+            <View style={{ position: 'absolute', left: 0, right: 0, top: oy + FLOOR_Y * s, bottom: 0 }}>
+              <Floor width={box.w} height={box.h - (oy + FLOOR_Y * s) + 2} cell={14 * s} />
             </View>
-          ) : (
-            <FridgeView
-              fridge={fridge}
-              lots={data.lots}
-              ingredient={ingredient}
-              stickers={data.stickers}
-              view={view}
-              doors={doors}
-              rig={rig}
-              selectedId={selectedId}
-              picked={basket.ids}
-              urgent={urgent}
-              accent={c.accent}
-              editing={editing}
-              onTap={onTap}
-              onLongPress={onLongPress}
-              onMove={(id, x, z) => placeLot(id, { x, z })}
-              onNoGL={() => setNoGL(true)}
-            />
-          )}
 
-          {/* 칸 보기 도구 (캔버스 위) */}
-          {focusZone ? (
-            <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, top: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Pressable accessibilityRole="button" onPress={back} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', height: 40, paddingLeft: 6, paddingRight: 12, borderRadius: 20, backgroundColor: c.bg, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.8 : 1 })}>
-                <ChevronLeft size={20} color={c.ink} strokeWidth={1.75} />
-                <Txt size={14} weight="semibold">전체</Txt>
-              </Pressable>
-              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 40, borderRadius: 20, backgroundColor: c.bg, borderWidth: 1, borderColor: c.line, minWidth: 0 }}>
-                <IconBtn icon={ChevronLeft} label="이전 칸" size={18} onPress={() => step(-1)} />
-                <Txt size={13} weight="semibold" lines={1} center style={{ flex: 1, minWidth: 0 }}>{zoneLabel(focusZone)}</Txt>
-                <IconBtn icon={ChevronRight} label="다음 칸" size={18} onPress={() => step(1)} />
-              </View>
+            {/* 조리대 */}
+            <View style={at(214, COUNTER_Y, W - 214 + ox / s, FLOOR_Y - COUNTER_Y)}>
+              <Counter width={(W - 214) * s + ox} height={(FLOOR_Y - COUNTER_Y) * s} />
             </View>
-          ) : null}
 
-          <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: 12, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-            {picking ? (
+            {/* 냉장고 (3D) */}
+            {fridge ? (
               <>
-                {pill('고르기 끝', () => setPicking(false))}
-                {pill(basket.ids.size ? `레시피 찾기 · ${basket.ids.size}` : '레시피 찾기', () => router.push('/recipes'), true, <ChefHat size={16} color={c.onAccent} strokeWidth={1.75} />)}
+                <View style={at(FRIDGE.x - 6, FLOOR_Y - 8, FRIDGE.w + 12, 16)}>
+                  <Shadow width={(FRIDGE.w + 12) * s} height={16 * s} />
+                </View>
+                <View style={[at(FRIDGE.x, FRIDGE.y, FRIDGE.w, FRIDGE.h), { overflow: 'hidden' }]} accessibilityLabel="냉장고">
+                  {noGL ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel="냉장고 열기" onPress={() => router.push('/fridge')} style={{ flex: 1, margin: 8, borderRadius: 14, borderWidth: 2, borderColor: kitsch.ink, backgroundColor: fridge.bodyColor }} />
+                  ) : (
+                    <FridgeView
+                      fridge={fridge}
+                      lots={data.lots}
+                      ingredient={(id) => ingredientOf(data, id)}
+                      stickers={data.stickers}
+                      view={FRONT}
+                      doors={CLOSED}
+                      rig={rig}
+                      selectedId={null}
+                      picked={basket.ids}
+                      urgent={urgentIds}
+                      accent={c.accent}
+                      editing={false}
+                      locked
+                      bg={kitsch.wall}
+                      onTap={onFridgeTap}
+                      onLongPress={() => {}}
+                      onMove={() => {}}
+                      onNoGL={() => setNoGL(true)}
+                    />
+                  )}
+                </View>
+
+                {/* 문에 붙은 임박 메모 (소비기한 가까운 재료가 있을 때만) */}
+                {urgent.length ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`소비기한 임박 ${urgent.length}개`}
+                    onPress={() => router.push({ pathname: '/fridge', params: { lotId: urgent[0].l.id } })}
+                    style={[at(FRIDGE.x + 26, FRIDGE.y + 262, 96), { padding: 8 * s, backgroundColor: kitsch.butter, transform: [{ rotate: '-4deg' }], shadowColor: kitsch.ink, shadowOpacity: 0.18, shadowRadius: 0, shadowOffset: { width: 2 * s, height: 3 * s }, elevation: 2 }]}>
+                    <View style={{ position: 'absolute', top: -5 * s, alignSelf: 'center', width: 12 * s, height: 12 * s, borderRadius: 6 * s, backgroundColor: kitsch.cherry, borderWidth: 1.5, borderColor: kitsch.ink }} />
+                    {urgent.slice(0, 3).map(({ l, e }) => (
+                      <Txt key={l.id} size={Math.max(10, 12 * s)} weight="semibold" color={kitsch.ink} lines={1}>
+                        {l.name} <Txt size={Math.max(10, 12 * s)} weight="bold" color={c.danger}>{e.kind === 'past' ? '지남' : e.kind === 'today' ? '오늘' : e.label}</Txt>
+                      </Txt>
+                    ))}
+                    {urgent.length > 3 ? <Txt size={Math.max(10, 11 * s)} muted>+{urgent.length - 3}</Txt> : null}
+                  </Pressable>
+                ) : null}
               </>
-            ) : view.kind === 'whole' ? (
-              anyOpen ? (
-                <>
-                  {pill('냉동실', () => setDoors((d) => ({ ...d, freezer: !d.freezer })), doors.freezer)}
-                  {pill('냉장실', () => setDoors((d) => ({ ...d, fridge: !d.fridge })), doors.fridge)}
-                  {pill('문 닫기', () => setDoors({ freezer: false, fridge: false }))}
-                  {pill('재료 고르기', () => { setEditing(false); setPicking(true); }, false, <ChefHat size={16} color={c.ink} strokeWidth={1.75} />)}
-                </>
-              ) : (
-                <>
-                  {pill('냉동실 열기', () => setDoors({ freezer: true, fridge: false }))}
-                  {pill('냉장실 열기', () => setDoors({ freezer: false, fridge: true }))}
-                  {pill('모두 열기', () => setDoors({ freezer: true, fridge: true }), false)}
-                </>
-              )
             ) : (
-              <>
-                {pill('위에서', () => setView({ kind: 'focus', zoneId: focusZone!.id, top: !(view.kind === 'focus' && view.top) }), view.kind === 'focus' && view.top, <Eye size={16} color={view.kind === 'focus' && view.top ? c.onAccent : c.ink} strokeWidth={1.75} />)}
-                {pill(editing ? '편집 끝' : '위치 편집', () => setEditing(!editing), editing, <Move size={16} color={editing ? c.onAccent : c.ink} strokeWidth={1.75} />)}
-                {pill('재료 고르기', () => { setEditing(false); setPicking(true); }, false, <ChefHat size={16} color={c.ink} strokeWidth={1.75} />)}
-              </>
+              <View style={[at(FRIDGE.x, FRIDGE.y + 200, FRIDGE.w), { gap: 10 }]}>
+                <Button label="냉장고 들이기" onPress={() => router.push('/welcome')} />
+              </View>
             )}
-          </View>
-        </View>
-        {panel}
+
+            {/* 벽 달력 */}
+            <Calendar style={atTop(24, 16, 60, 70)} s={s} />
+
+            {/* 실온 선반: 누르면 크게 (재료는 열린 선반에서 골라요) */}
+            <Pressable accessibilityRole="button" accessibilityLabel={`실온 선반 · ${pantryLots.length}개`} onPress={() => router.push('/shelf')} style={at(SHELF.x, SHELF.ys[0] - 70, SHELF.w, SHELF.ys[1] - SHELF.ys[0] + 92)}>
+              {PANTRY.map((z, k) => {
+                const lots = data.lots.filter((l) => l.zoneId === z.id);
+                return (
+                  <View key={z.id} pointerEvents="none" style={{ position: 'absolute', left: 0, top: (SHELF.ys[k] - SHELF.ys[0]) * s, width: SHELF.w * s, height: 72 * s }}>
+                    <View style={{ position: 'absolute', left: 6 * s, right: 6 * s, bottom: 4 * s, flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end' }}>
+                      {lots.slice(0, 5).map((l, i) => (
+                        <View key={l.id} style={{ marginLeft: i ? -4 * s : 0 }}>
+                          <StickerImage id={l.stickerId} stickers={data.stickers} size={34 * s} />
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                );
+              })}
+              {PANTRY.map((z, k) => (
+                <View key={z.id} pointerEvents="none" style={{ position: 'absolute', left: 0, top: (SHELF.ys[k] - SHELF.ys[0] + 70) * s }}>
+                  <ShelfBoard width={SHELF.w * s} />
+                </View>
+              ))}
+            </Pressable>
+
+            {/* 밥솥: 들어 있는 음식 스티커가 뚜껑 위에 · 오래되면 체리 점 */}
+            <Pressable accessibilityRole="button" accessibilityLabel={cookerLots.length ? `밥솥 · ${cookerLots.map((l) => l.name).join(', ')}` : '밥솥 · 비어 있음'} onPress={() => router.push('/cooker')} style={at(COOKER_AT.x, COUNTER_Y - 82, COOKER_AT.w, 82)}>
+              <RiceCooker width={COOKER_AT.w * s} />
+              {cookerLots[0] ? (
+                <View pointerEvents="none" style={{ position: 'absolute', left: (COOKER_AT.w / 2 - 15) * s, top: -14 * s }}>
+                  <StickerImage id={cookerLots[0].stickerId} stickers={data.stickers} size={30 * s} />
+                </View>
+              ) : null}
+              {cookerOld ? <View pointerEvents="none" style={{ position: 'absolute', right: 6 * s, top: 8 * s, width: 12 * s, height: 12 * s, borderRadius: 6 * s, backgroundColor: kitsch.cherry, borderWidth: 1.5, borderColor: kitsch.ink }} /> : null}
+            </Pressable>
+
+            {/* 바구니 + 담긴 재료 */}
+            <Pressable accessibilityRole="button" accessibilityLabel={`바구니 · ${picked.length}개`} onPress={() => router.push('/pick')} style={at(BASKET.x, COUNTER_Y - 74, BASKET.w, 76)}>
+              <Basket width={BASKET.w * s} />
+              <View pointerEvents="none" style={{ position: 'absolute', left: 10 * s, right: 10 * s, top: 6 * s, height: 28 * s, flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end' }}>
+                {picked.slice(0, 4).map((l, i) => (
+                  <View key={l.id} style={{ marginLeft: i ? -8 * s : 0, transform: [{ rotate: `${((i * 37) % 17) - 8}deg` }] }}>
+                    <StickerImage id={l.stickerId} stickers={data.stickers} size={26 * s} />
+                  </View>
+                ))}
+              </View>
+            </Pressable>
+
+            {/* 레시피 보기 (바구니에 재료가 있을 때) */}
+            {picked.length ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/recipes')}
+                style={({ pressed }) => [at(W - 16 - 132, COUNTER_Y - 122, 132, 36), { borderRadius: 18 * s, backgroundColor: kitsch.ink, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 * s, opacity: pressed ? 0.85 : 1 }]}>
+                <ChefHat size={16 * s} color="#FFFFFF" strokeWidth={1.75} />
+                <Txt size={Math.max(11, 13 * s)} weight="bold" color="#FFFFFF" num>레시피 보기 · {picked.length}</Txt>
+              </Pressable>
+            ) : null}
+
+            {/* 토글 메뉴 */}
+            {menu ? <Pressable accessibilityLabel="메뉴 닫기" onPress={() => setMenu(false)} style={{ position: 'absolute', left: 0, top: -top, right: 0, bottom: 0, backgroundColor: 'rgba(43,35,64,0.22)' }} /> : null}
+            {menu
+              ? items.map((it, i) => (
+                  <Pressable
+                    key={it.label}
+                    accessibilityRole="button"
+                    accessibilityLabel={it.label}
+                    onPress={() => {
+                      setMenu(false);
+                      it.go();
+                    }}
+                    style={[atTop(W - 18 - 220, 82 + i * 58, 220, 46), { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10 }]}>
+                    <View style={{ paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center', backgroundColor: kitsch.paper, borderWidth: 1.5, borderColor: kitsch.ink }}>
+                      <Txt size={13} weight="bold" color={kitsch.ink}>{it.label}</Txt>
+                    </View>
+                    <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: kitsch.cherry, borderWidth: 2, borderColor: kitsch.ink }}>
+                      <it.icon size={22} color="#FFFFFF" strokeWidth={1.75} />
+                    </View>
+                  </Pressable>
+                ))
+              : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={menu ? '메뉴 닫기' : '메뉴 열기'}
+              accessibilityState={{ expanded: menu }}
+              onPress={() => setMenu(!menu)}
+              style={({ pressed }) => [atTop(W - 16 - 54, 16, 54, 54), { borderRadius: 27 * s, minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: kitsch.ink, opacity: pressed ? 0.85 : 1 }]}>
+              {menu ? <X size={24} color="#FFFFFF" strokeWidth={1.75} /> : <Utensils size={24} color="#FFFFFF" strokeWidth={1.75} />}
+            </Pressable>
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** 벽 달력: 이번 달 · 오늘 (기록 달력은 다음 단계) */
+function Calendar({ style, s }: { style: object; s: number }) {
+  const d = new Date();
+  return (
+    <View accessibilityLabel={`${d.getMonth() + 1}월 ${d.getDate()}일`} style={[style, { backgroundColor: '#FFFFFF', borderRadius: 6 * s, borderWidth: 2, borderColor: kitsch.ink, overflow: 'hidden', shadowColor: kitsch.ink, shadowOpacity: 0.18, shadowRadius: 0, shadowOffset: { width: 2 * s, height: 3 * s }, elevation: 2 }]}>
+      <View style={{ backgroundColor: kitsch.cherry, height: 18 * s, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: kitsch.ink }}>
+        <Txt size={Math.max(9, 11 * s)} weight="bold" color="#FFFFFF" num>{d.getMonth() + 1}월</Txt>
+      </View>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Txt size={26 * s} weight="bold" color={kitsch.ink} num>{d.getDate()}</Txt>
       </View>
     </View>
   );

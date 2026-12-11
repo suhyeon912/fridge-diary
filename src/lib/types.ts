@@ -2,7 +2,8 @@
 // 원칙: 식재료 종류(Ingredient) · 스티커 그림(Sticker) · 재고 묶음(Lot) · 공간 배치(Lot 의 zoneId/x/z) · 꾸미기(Decoration)는 분리.
 // 배열 항목은 모두 id 와 u(마지막으로 고친 시각)를 가져요 → 기기 간 합치기(merge.ts).
 
-export type CompartmentId = 'freezer' | 'fridge';
+/** freezer · fridge = 냉장고 안. pantry = 주방 실온 선반, cooker = 밥솥 (냉장고 밖) */
+export type CompartmentId = 'freezer' | 'fridge' | 'pantry' | 'cooker';
 export type ZoneKind = 'shelf' | 'drawer' | 'pocket';
 
 /** 보관 칸: 선반 · 서랍 · 도어 포켓 */

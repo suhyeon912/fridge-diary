@@ -3,6 +3,7 @@ import { Minus, Plus } from 'lucide-react-native';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { addDays, todayKey } from '@/lib/format';
+import { KITCHEN_ZONES } from '@/lib/inventory';
 import { font } from '@/lib/theme';
 import type { Fridge } from '@/lib/types';
 import { DateField } from '@/ui/datepicker';
@@ -14,6 +15,7 @@ export function ZonePicker({ fridge, value, onChange }: { fridge: Fridge; value:
     ['냉장실', (z) => z.compartment === 'fridge' && z.kind !== 'pocket'],
     ['냉장실 문', (z) => z.compartment === 'fridge' && z.kind === 'pocket'],
     ['냉동실', (z) => z.compartment === 'freezer'],
+    ['주방', (z) => z.compartment === 'pantry' || z.compartment === 'cooker'],
   ];
   return (
     <View style={{ gap: 10 }}>
@@ -22,7 +24,7 @@ export function ZonePicker({ fridge, value, onChange }: { fridge: Fridge; value:
         <View key={title} style={{ gap: 6 }}>
           <Txt size={12} muted>{title}</Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {fridge.zones.filter(f).sort((a, b) => b.level - a.level).map((z) => <Chip key={z.id} label={z.name} selected={value === z.id} onPress={() => onChange(z.id)} />)}
+            {[...fridge.zones, ...KITCHEN_ZONES].filter(f).sort((a, b) => b.level - a.level).map((z) => <Chip key={z.id} label={z.name} selected={value === z.id} onPress={() => onChange(z.id)} />)}
           </View>
         </View>
       ))}

@@ -66,7 +66,7 @@ export function zoneBox(f: Fridge, z: Zone): ZoneBox {
     }
     return { parent: z.compartment === 'fridge' ? 'fridgeDoor' : 'freezerDoor', floor: [-DIM.W / 2, y, -0.012 - DIM.pocketDepth / 2], w: IW - 0.06, d: DIM.pocketDepth - 0.02, h: Math.min(0.2, z.height - 0.04) };
   }
-  const c = r[z.compartment];
+  const c = r[z.compartment === 'freezer' ? 'freezer' : 'fridge'];
   let y = c.bottom;
   for (const [lv, h] of c.levels) {
     if (lv === z.level) break;

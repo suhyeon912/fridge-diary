@@ -33,6 +33,10 @@ type Props = {
   /** 끌어서 놓은 위치 저장 */
   onMove: (lotId: string, x: number, z: number) => void;
   onNoGL?: () => void;
+  /** 주방 화면: 돌리기·확대 없이 누르기만 */
+  locked?: boolean;
+  /** 3D 바탕색 */
+  bg?: string;
 };
 
 // 웹(dpr 지원)·앱 Canvas 의 props 타입이 조금 달라서 공통으로 묶어요
@@ -128,6 +132,10 @@ export function FridgeView(p: Props) {
         onPanResponderMove: (e, gs) => {
           const s = g.current;
           const touches = e.nativeEvent.touches ?? [];
+          if (latest.current.locked) {
+            if (Math.abs(gs.dx) + Math.abs(gs.dy) > 6) s.moved = true;
+            return;
+          }
           if (touches.length >= 2) {
             const dist = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
             if (s.mode !== 'pinch') {
@@ -177,6 +185,7 @@ export function FridgeView(p: Props) {
     const el = overlay.current as unknown as HTMLElement | null;
     if (!el?.addEventListener) return;
     const onWheel = (e: WheelEvent) => {
+      if (latest.current.locked) return;
       e.preventDefault();
       const r = latest.current.rig.current;
       r.zoom = Math.min(LIMITS.zoomMax, Math.max(LIMITS.zoomMin, r.zoom * (1 + e.deltaY * 0.0012)));
@@ -205,7 +214,7 @@ export function FridgeView(p: Props) {
 
   return (
     <View style={{ flex: 1 }}>
-      <Canvas dpr={[1, 2]} camera={{ fov: 38, near: 0.05, far: 30, position: [0, 1, 4] }} gl={{ antialias: true }} style={{ flex: 1 }}>
+      <Canvas dpr={[1, 2]} flat={!!p.locked} camera={{ fov: 38, near: 0.05, far: 30, position: [0, 1, 4] }} gl={{ antialias: true }} style={{ flex: 1 }}>
         <FridgeScene
           fridge={p.fridge}
           lots={p.lots}
@@ -219,10 +228,11 @@ export function FridgeView(p: Props) {
           picked={p.picked}
           urgent={p.urgent}
           accent={p.accent}
+          bg={p.bg}
           onReady={(a) => (api.current = a)}
         />
       </Canvas>
-      <View ref={overlay} style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, cursor: p.editing ? 'grab' : 'pointer' } as never} {...responder.panHandlers} />
+      <View ref={overlay} style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, cursor: p.editing ? 'grab' : 'pointer'} as never} {...responder.panHandlers} />
     </View>
   );
 }

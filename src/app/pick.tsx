@@ -1,42 +1,49 @@
-// 목록에서 요리 재료 고르기 (3D 없이도 같은 바구니)
+// 바구니: 냉장고 · 선반 · 밥솥에서 고른 재료가 모인 곳. 누르면 빼고 다시 누르면 담겨요 → 레시피 보기
 import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { ChefHat } from 'lucide-react-native';
+import { useState } from 'react';
 import { View } from 'react-native';
 
+import { Basket } from '@/kitchen/art';
 import { useBasket } from '@/lib/basket';
-import { zoneLabel, zoneOrder } from '@/lib/inventory';
+import { zoneLabel, zoneOf } from '@/lib/inventory';
 import { useStore } from '@/lib/store';
-import { BottomBar, Button, Screen, TextBtn, TopBar, Txt, useColors, FORM_MAX } from '@/ui/kit';
+import type { Lot } from '@/lib/types';
+import { BottomBar, Button, Screen, TextBtn, TopBar, useColors, FORM_MAX } from '@/ui/kit';
 import { LotRow } from '@/ui/lot';
 
-export default function Pick() {
+export default function BasketScreen() {
   const c = useColors();
   const { data } = useStore();
   const basket = useBasket();
   const fridge = data.fridges[0];
-  const groups = useMemo(() => {
-    if (!fridge) return [];
-    return zoneOrder(fridge)
-      .map((z) => ({ z, lots: data.lots.filter((l) => l.zoneId === z.id) }))
-      .filter((g) => g.lots.length);
-  }, [fridge, data.lots]);
+  // 화면을 연 동안은 뺀 재료도 목록에 남겨서 다시 담을 수 있게
+  const [shown] = useState(() => [...basket.ids]);
+  const lots = shown.map((id) => data.lots.find((l) => l.id === id)).filter((l): l is Lot => !!l);
+  const n = basket.ids.size;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <TopBar max={FORM_MAX} left={<TextBtn label="닫기" onPress={() => router.back()} />} title="요리 재료 고르기" right={basket.ids.size ? <TextBtn label="비우기" color={c.muted} onPress={basket.clear} /> : undefined} />
+      <TopBar max={FORM_MAX} left={<TextBtn label="닫기" onPress={() => router.back()} />} title="바구니" right={n ? <TextBtn label="비우기" color={c.muted} onPress={basket.clear} /> : undefined} />
       <Screen max={FORM_MAX}>
-        {groups.length === 0 ? <Txt size={14} muted>냉장고가 비어 있어요</Txt> : null}
-        {groups.map(({ z, lots }) => (
-          <View key={z.id} style={{ gap: 4 }}>
-            <Txt size={13} weight="medium" muted style={{ paddingLeft: 4 }}>{zoneLabel(z)}</Txt>
-            {lots.map((l, i) => (
-              <LotRow key={l.id} lot={l} soonDays={data.settings.soonDays} stickers={data.stickers} picked={basket.ids.has(l.id)} selected={basket.ids.has(l.id)} last={i === lots.length - 1} onPress={() => basket.toggle(l.id)} />
-            ))}
-          </View>
-        ))}
+        <View style={{ alignItems: 'center', paddingVertical: 8 }}>
+          <Basket width={120} />
+        </View>
+        {lots.map((l, i) => {
+          const z = zoneOf(fridge, l.zoneId);
+          return <LotRow key={l.id} lot={l} soonDays={data.settings.soonDays} stickers={data.stickers} sub={z ? zoneLabel(z) : undefined} picked={basket.ids.has(l.id)} selected={basket.ids.has(l.id)} last={i === lots.length - 1} onPress={() => basket.toggle(l.id)} />;
+        })}
       </Screen>
       <BottomBar max={FORM_MAX}>
-        <Button label={basket.ids.size ? `${basket.ids.size}개 고름` : '고른 재료 없음'} disabled={!basket.ids.size} onPress={() => router.back()} />
+        <Button
+          label={n ? `레시피 보기 · ${n}` : '레시피 보기'}
+          icon={ChefHat}
+          disabled={!n}
+          onPress={() => {
+            router.back();
+            router.navigate('/recipes');
+          }}
+        />
       </BottomBar>
     </View>
   );

@@ -6,6 +6,7 @@ import { TextInput, View } from 'react-native';
 import { matchIngredient } from '@/recipes/engine';
 import { recipeById } from '@/recipes/provider';
 import { convert } from '@/recipes/units';
+import { useBasket } from '@/lib/basket';
 import { zoneOf } from '@/lib/inventory';
 import { useStore } from '@/lib/store';
 import { font } from '@/lib/theme';
@@ -18,11 +19,12 @@ export default function Cook() {
   const toast = useToast();
   const { id, servings } = useLocalSearchParams<{ id: string; servings?: string }>();
   const { data, cook, restoreLot } = useStore();
+  const basket = useBasket();
   const recipe = recipeById(id);
   const fridge = data.fridges[0];
   const scale = recipe ? Number(servings || recipe.servings) / recipe.servings : 1;
 
-  // 레시피 재료마다 내 재고 묶음 (소비기한 빠른 것부터 먼저 써요)
+  // 레시피 재료마다 내 재고 묶음 (바구니에 담은 것 → 소비기한 빠른 것 순서로 먼저 써요)
   const rows = useMemo(() => {
     if (!recipe) return [];
     const out: { key: string; ing: string; lotId: string; suggest: string; note?: string }[] = [];
@@ -30,7 +32,8 @@ export default function Cook() {
       const iid = matchIngredient(ing.name, ing.id);
       if (!iid) continue;
       let need = ing.qty !== undefined ? ing.qty * scale : undefined;
-      const lots = data.lots.filter((l) => l.ingredientId === iid).sort((a, b) => (a.expiresAt ?? '9999') < (b.expiresAt ?? '9999') ? -1 : 1);
+      const inBasket = (l: { id: string }) => (basket.ids.has(l.id) ? 0 : 1);
+      const lots = data.lots.filter((l) => l.ingredientId === iid).sort((a, b) => inBasket(a) - inBasket(b) || ((a.expiresAt ?? '9999') < (b.expiresAt ?? '9999') ? -1 : 1));
       for (const l of lots) {
         const conv = need !== undefined && ing.unit ? convert(need, ing.unit, l.unit) : null;
         let suggest = '';
@@ -46,7 +49,7 @@ export default function Cook() {
       }
     }
     return out;
-  }, [recipe, data.lots, scale]);
+  }, [recipe, data.lots, scale, basket.ids]);
 
   const [amounts, setAmounts] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.lotId, r.suggest])));
 
@@ -59,6 +62,9 @@ export default function Cook() {
       return;
     }
     const before = cook(recipe.id, uses);
+    // 쓴 재료는 바구니에서 빼요
+    const used = new Set(uses.map((u) => u.lotId));
+    basket.set([...basket.ids].filter((id) => !used.has(id)));
     router.dismiss(2);
     toast(`${recipe.title} 재료를 뺐어요`, () => before.forEach(restoreLot));
   };

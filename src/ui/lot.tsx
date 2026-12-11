@@ -29,13 +29,14 @@ export function ExpiryPill({ e }: { e: ExpiryState }) {
 
 export const qtyText = (l: Lot) => `${+l.qty.toFixed(2)}${l.unit}`;
 
-export function LotRow({ lot, soonDays, stickers, sub, selected, picked, onPress, last }: { lot: Lot; soonDays: number; stickers: Sticker[]; sub?: string; selected?: boolean; picked?: boolean; onPress?: () => void; last?: boolean }) {
+export function LotRow({ lot, soonDays, stickers, sub, selected, picked, onPress, onLongPress, last }: { lot: Lot; soonDays: number; stickers: Sticker[]; sub?: string; selected?: boolean; picked?: boolean; onPress?: () => void; onLongPress?: () => void; last?: boolean }) {
   const c = useColors();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
+      onLongPress={onLongPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 12, borderRadius: 12, backgroundColor: selected ? c.accentSoft : 'transparent', borderBottomWidth: last || selected ? 0 : 1, borderBottomColor: c.line, opacity: pressed ? 0.7 : 1 })}>
       <View>
         <StickerImage id={lot.stickerId} stickers={stickers} size={42} />

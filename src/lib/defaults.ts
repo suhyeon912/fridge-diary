@@ -25,7 +25,7 @@ export function defaultZones(): Zone[] {
   ];
 }
 
-export const newFridge = (name = '우리집 냉장고', bodyColor = '#C7D8AB'): Fridge => ({
+export const newFridge = (name = '우리집 냉장고', bodyColor = '#FFFFFF'): Fridge => ({
   id: 'fridge-1',
   name,
   template: 'top-freezer',

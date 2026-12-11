@@ -8,7 +8,17 @@ export const ingredientOf = (data: Data, id: string): Ingredient | undefined =>
 
 export const allIngredients = (data: Data) => [...data.ingredients, ...CATALOG];
 
-export const zoneOf = (fridge: Fridge | undefined, id: string): Zone | undefined => fridge?.zones.find((z) => z.id === id);
+/** 냉장고 밖 주방 자리: 실온 선반 2칸 · 밥솥 (모든 주방에 같아요) */
+export const KITCHEN_ZONES: Zone[] = [
+  { id: 'k-shelf-top', compartment: 'pantry', kind: 'shelf', name: '위 선반', level: 1, side: 'full', height: 0 },
+  { id: 'k-shelf-bottom', compartment: 'pantry', kind: 'shelf', name: '아래 선반', level: 0, side: 'full', height: 0 },
+  { id: 'k-cooker', compartment: 'cooker', kind: 'drawer', name: '밥솥', level: 0, side: 'full', height: 0 },
+];
+export const PANTRY = KITCHEN_ZONES.filter((z) => z.compartment === 'pantry');
+export const COOKER = 'k-cooker';
+export const isKitchenZone = (id: string) => KITCHEN_ZONES.some((z) => z.id === id);
+
+export const zoneOf = (fridge: Fridge | undefined, id: string): Zone | undefined => fridge?.zones.find((z) => z.id === id) ?? KITCHEN_ZONES.find((z) => z.id === id);
 
 export type ExpiryState = { kind: 'none' | 'ok' | 'soon' | 'today' | 'past'; days?: number; label: string };
 
@@ -31,13 +41,17 @@ export function summary(data: Data) {
   return { count: lots.length, kinds, urgent };
 }
 
-export const zoneLabel = (z: Zone) => `${z.compartment === 'freezer' ? '냉동실' : '냉장실'} · ${z.name}`;
+const PLACE: Record<Zone['compartment'], string> = { freezer: '냉동실', fridge: '냉장실', pantry: '실온', cooker: '밥솥' };
+export const zoneLabel = (z: Zone) => (z.compartment === 'cooker' ? '밥솥' : `${PLACE[z.compartment]} · ${z.name}`);
 
 /** 칸 순서 (이전/다음 이동용): 냉동실 위→아래, 냉장실 위→아래, 포켓 */
 export function zoneOrder(f: Fridge): Zone[] {
   const rank = (z: Zone) => (z.compartment === 'freezer' ? 0 : 100) + (z.kind === 'pocket' ? 50 : 0) - z.level * 2 + (z.side === 'right' ? 1 : 0);
   return [...f.zones].sort((a, b) => rank(a) - rank(b));
 }
+
+/** 냉장고 칸 + 주방 자리 (목록 화면용) */
+export const allZones = (f: Fridge): Zone[] => [...zoneOrder(f), ...KITCHEN_ZONES];
 
 /** 새 재료를 놓을 빈 자리: 앞쪽부터 격자로 훑어 다른 재료와 가장 먼 곳 */
 export function freeSpot(lots: Lot[], zoneId: string): { x: number; z: number } {

@@ -16,7 +16,7 @@ const LOGICAL = [
 // 페이지 수 제한이 있는 요금제에서 쓰는 3페이지 구성
 const COMPACT = { cover: '00. Cover', foundations: '01. Design System', components: '01. Design System', assets: '01. Design System', wireframes: '02. Screens', screens: '02. Screens', prototype: '02. Screens', archive: '02. Screens' };
 
-const VERSION = 'v12.08-d';
+const VERSION = 'v12.08-e';
 const log = [];
 const vars = {}; // 이름 → Variable
 let FONT = 'Pretendard';
@@ -426,7 +426,7 @@ async function buildFoundations() {
 }
 
 /* ───────── 6. 그래픽 에셋 (아이콘 · 스티커 · 냉장고 렌더) ───────── */
-const assets = { icons: {}, stickers: {}, renders: {} };
+const assets = { icons: {}, stickers: {}, renders: {}, vats: {} };
 function imageFill(node, b64, mode = 'FIT') {
   const img = figma.createImage(figma.base64Decode(b64));
   node.fills = [{ type: 'IMAGE', imageHash: img.hash, scaleMode: mode }];
@@ -476,9 +476,22 @@ async function buildAssets() {
     add(rb, c);
     assets.renders[name] = c;
   }
+  // 밧드 (요리할 재료를 올려 두는 스테인리스 쟁반)
+  const vb = AL('Vat', { dir: 'H', gap: 'space/24', cross: 'MAX' });
+  for (const [name, b64, w, h] of DATA.vats) {
+    const c = figma.createComponent();
+    c.name = 'Vat/' + name;
+    const W = name === 'Top' ? 362 : 300;
+    c.resize(W, Math.round((W * h) / w));
+    imageFill(c, b64, 'FILL');
+    c.description = name === 'Top' ? '밧드 · 위에서 · 바닥 = 가로 10~89% · 세로 25~75% (스티커를 이 안에)' : '밧드 · 비스듬히 (참고용)';
+    add(vb, c);
+    assets.vats[name] = c;
+  }
   const g = await board('Graphic Assets');
   await row(g, 'Icon', ib, 'Lucide · 선 1.75 · 24');
-  await row(g, 'Sticker', sb, '기본 31종 · 투명 PNG');
+  await row(g, 'Sticker', sb, `기본 ${DATA.stickers.length}종 · 투명 PNG`);
+  await row(g, 'Vat', vb, '위에서 · 비스듬히 · 투명 PNG');
   await row(g, 'Fridge Render', rb, '왼쪽 · 정면 · 오른쪽 × 닫힘 · 냉동 열림 · 냉장 열림 · 모두 열림');
   await place('assets', null, g);
 }
@@ -818,25 +831,82 @@ async function buildRecipeCard() {
   propSwap(set, 'Image', assets.stickers['egg'], 'Image asset', STICKERS());
   C.RecipeCard = set;
 }
-async function buildBasket() {
+/** 밧드 위에 스티커 놓기 (앱 vat.tsx와 같은 바닥 영역) */
+function vatFrame(names, W = 362, name = 'Vat') {
+  const H = Math.round((W * 422) / 900);
+  const f = figma.createFrame(); f.name = name; f.resize(W, H); f.fills = []; f.clipsContent = false;
+  const v = assets.vats.Top.createInstance(); f.appendChild(v); v.name = 'Vat image'; v.resize(W, H); v.x = 0; v.y = 0;
+  const fx = W * 0.1, fy = H * 0.25, fw = W * 0.79, fh = H * 0.5;
+  const n = names.length;
+  if (!n) return f;
+  const rows = n > 6 ? 2 : 1, per = Math.ceil(n / rows);
+  const size = Math.round(Math.max(26, Math.min(fh * (rows > 1 ? 0.46 : 0.8), (fw - 8) / per - 6)));
+  names.forEach((nm, i) => {
+    const r = Math.floor(i / per), c = i % per, inRow = Math.min(per, n - r * per);
+    const a = sized(assets.stickers[nm].createInstance(), size); f.appendChild(a); a.name = 'Sticker';
+    const rowW = inRow * size + (inRow - 1) * 4;
+    a.x = Math.round(fx + (fw - rowW) / 2 + c * (size + 4));
+    a.y = Math.round(fy + (fh - rows * size - (rows - 1) * 4) / 2 + r * (size + 4));
+    a.rotation = ((i * 37) % 17) - 8;
+  });
+  return f;
+}
+async function buildVat() {
   const comps = [];
   for (const st of ['Empty', 'Filled']) {
-    const f = AL('basket', { gap: 'space/12', w: 362 });
-    add(f, await T(st === 'Filled' ? '요리 바구니 · 3' : '요리 바구니', 'label/sm', 'color/text/secondary', { name: 'Count' }));
-    if (st === 'Filled') {
-      const chips = add(f, AL('Chips', { dir: 'H', gap: 'space/6' }), { fillW: true });
-      chips.layoutWrap = 'WRAP'; bind(chips, 'counterAxisSpacing', 'space/6');
-      for (const l of ['두부', '대파', '김치']) { const c = add(chips, inst(C.Chip, { State: 'Selected' }, { Label: l, Remove: true })); c.name = l; }
-    }
+    const f = AL('vat', { gap: 'space/12', w: 362 });
+    add(f, await T(st === 'Filled' ? '밧드 · 5' : '밧드', 'label/sm', 'color/text/secondary', { name: 'Count' }));
+    add(f, vatFrame(st === 'Filled' ? ['tofu', 'greenonion', 'kimchi', 'pork', 'onion'] : []));
     const btns = add(f, AL('Actions', { dir: 'H', gap: 'space/8' }), { fillW: true });
     for (const [l, ic] of [['냉장고에서 고르기', 'refrigerator'], ['목록에서 고르기', 'list']]) {
       const b = add(btns, inst(C.Button, { Type: 'Ghost', Size: 'SM', State: 'Default' }, { Label: l, 'Show icon': true }), { grow: true });
+      b.name = l;
       const sw = Object.keys(b.componentProperties).find((x) => x.startsWith('Icon#'));
       b.setProperties({ [sw]: assets.icons[ic].id });
     }
     comps.push(comp(`State=${st}`, f));
   }
-  C.Basket = combine(comps, 'Recipe/Basket', { w: 820, desc: '요리 바구니: 고른 재료 칩(지우기 가능) + 고르기 버튼.' });
+  C.Vat = combine(comps, 'Recipe/Vat', { w: 820, desc: '밧드: 고른 재료 스티커가 바닥 위에 놓여요 (누르면 빠짐). 많으면 두 줄 · +N.' });
+}
+/** 레시피 종이의 재료 한 칸: 스티커를 개수만큼 겹쳐 놓기. 없는 재료는 흐리게 */
+async function buildSheetItem() {
+  const comps = [];
+  for (const need of ['Have', 'Missing']) for (const n of [1, 2, 3]) {
+    const f = AL('item', { gap: 'space/6', pad: ['space/4', null] , w: 159 });
+    const pics = add(f, figma.createFrame(), { fillW: true }); pics.name = 'Stickers'; pics.resize(159, 52); pics.fills = []; pics.clipsContent = false;
+    const size = n === 1 ? 52 : n === 2 ? 44 : 36;
+    for (let i = 0; i < n; i++) {
+      const a = sized(assets.stickers['tofu'].createInstance(), size); pics.appendChild(a); a.name = 'Asset';
+      a.x = i * size * 0.75; a.y = 52 - size; a.rotation = ((i * 31) % 13) - 6;
+      if (need === 'Missing') a.opacity = 0.3;
+    }
+    const lb = add(f, AL('Label', { gap: 'space/2' }));
+    add(lb, await T('두부 0.5모', 'caption/strong', 'color/text/primary', { name: 'Name' }));
+    if (need === 'Missing') add(lb, await T('없음', 'caption/strong', 'color/text/danger', { name: 'Tag' }));
+    comps.push(comp(`Need=${need}, Count=${n}`, f));
+  }
+  const set = combine(comps, 'Recipe/SheetItem', { w: 820, desc: '레시피 종이의 재료 칸. 개수만큼 스티커(최대 4 + ×N). 냉장고에 없으면 흐리게 + 없음.' });
+  propText(set, 'Name', '두부 0.5모', 'Name');
+  propText(set, 'Tag', '없음', 'Tag');
+  propSwap(set, 'Asset', assets.stickers['tofu'], 'Asset', STICKERS());
+  C.SheetItem = set;
+}
+async function buildSheetSeasoning() {
+  const f = AL('season', { dir: 'H', gap: 'space/6', w: 104 });
+  const a = add(f, sized(assets.stickers['soysauce'].createInstance(), 32)); a.name = 'Asset';
+  const t = add(f, AL('Text', { gap: 0 }), { grow: true });
+  add(t, await T('간장', 'caption/strong', 'color/text/primary', { name: 'Name' }));
+  add(t, await T('1큰술', 'caption/sm', 'color/text/secondary', { name: 'Amount' }));
+  const c = comp('Recipe/SheetSeasoning', f);
+  figma.currentPage.appendChild(c);
+  c.description = '레시피 종이 맨 아래 양념 칸 (3칸씩).';
+  for (const [k, d, m] of [['Name', '간장', 'Name'], ['Amount', '1큰술', 'Amount']]) {
+    const key = c.addComponentProperty(k, 'TEXT', d);
+    c.findOne((x) => x.type === 'TEXT' && x.name === m).componentPropertyReferences = { characters: key };
+  }
+  const key = c.addComponentProperty('Asset', 'INSTANCE_SWAP', assets.stickers['soysauce'].id);
+  a.componentPropertyReferences = { mainComponent: key };
+  C.SheetSeasoning = c;
 }
 async function buildBottomBar() {
   const f = AL('bb', { gap: 'space/6', pad: ['space/12', 'space/20', 'space/24', 'space/20'], fill: 'color/bg/default', w: 402 });
@@ -916,14 +986,14 @@ async function buildComponents() {
     ['Label', [buildStatus]],
     ['Navigation', [buildTopBar, buildNav, buildRow, buildFabToast, buildBottomBar]],
     ['Ingredient', [buildSticker, buildLotRow]],
-    ['Recipe', [buildRecipeCard, buildBasket, buildEmpty]],
+    ['Recipe', [buildRecipeCard, buildVat, buildSheetItem, buildSheetSeasoning, buildEmpty]],
     ['Fridge', [buildViewport, buildZonePanel]],
   ];
   const NOTE = {
     Button: 'Type × Size × State', TextField: 'Default · Focused · Error · Disabled', Chip: '선택 = accent 바탕·테두리·글자', 'Segmented/Item': '', Segmented: '3개 선택지',
     Toggle: '', QtyStepper: 'g·ml 50씩, 나머지 1씩', 'Status/Expiration': '아이콘 + 글자', 'Status/Need': '레시피 재료 상태', TopBar: '52', 'Navigation/TabItem': '', 'Navigation/Bottom': '하단 탭 4개',
     'List/Row': '설정·목록 한 줄', FAB: '재료 넣기', Toast: '되돌리기 알림', BottomBar: '하단 고정 버튼', 'Ingredient/Sticker': '3D 안의 2D 스티커', 'Ingredient/Card': '재고 한 줄',
-    'Recipe/Card': '결과 카드', 'Recipe/Basket': '요리 바구니', EmptyState: '빈 상태 · 오류', 'Fridge/Viewport': '3D 영역 (렌더로 표현)', 'Fridge/ZonePanel': '바텀시트 대신 하단 패널',
+    'Recipe/Card': '결과 카드', 'Recipe/Vat': '밧드 (고른 재료)', 'Recipe/SheetItem': '레시피 종이 재료 칸', 'Recipe/SheetSeasoning': '레시피 종이 양념 칸', EmptyState: '빈 상태 · 오류', 'Fridge/Viewport': '3D 영역 (렌더로 표현)', 'Fridge/ZonePanel': '바텀시트 대신 하단 패널',
   };
   for (const [title, fns] of cats) {
     const b = await board(title);
@@ -978,7 +1048,7 @@ async function buildScreens() {
   await header(s2, '레시피', null, []);
   const c2 = scroller(s2);
   add(c2, inst(C.Segmented, { Selected: '1' }), { fillW: true });
-  add(c2, inst(C.Basket, { State: 'Filled' }), { fillW: true });
+  add(c2, inst(C.Vat, { State: 'Filled' }), { fillW: true });
   add(c2, inst(C.Row, { Type: 'Value' }, { Label: '검색 조건', Value: '없는 재료도', 'Show icon': false, Divider: false }), { fillW: true });
   const cnt = add(c2, AL('Count', { dir: 'H' }), { fillW: true });
   const ct = add(cnt, await T('12개', 'label/md'), { grow: true }); ct.textAutoResize = 'HEIGHT';
@@ -993,31 +1063,80 @@ async function buildScreens() {
   add(s2, inst(C.Nav, { Active: 'Recipes' }), { fillW: true });
   add(row, s2);
 
-  // Recipe/Detail
+  // Recipe/Detail — 레시피 종이
   const s3 = screen('Recipe/Detail');
-  const tb = add(s3, inst(C.TopBar, { Type: 'Back' }, { Title: '김치찌개', 'Show action': false }), { fillW: true });
+  const tb = add(s3, AL('TopBar', { dir: 'H', gap: 'space/4', pad: [null, 'space/8'] }), { fillW: true });
+  tb.resize(402, 52); tb.counterAxisSizingMode = 'FIXED';
+  const ib = (ic) => { const b = AL(ic, { dir: 'H', main: 'CENTER' }); b.resize(44, 44); b.primaryAxisSizingMode = b.counterAxisSizingMode = 'FIXED'; add(b, icon(ic, 24)); return b; };
+  const back = add(tb, ib('chevron-left')); back.name = 'Back';
+  const tt = add(tb, await T('김치찌개', 'heading/sm'), { grow: true }); tt.textAutoResize = 'HEIGHT';
+  add(tb, ib('list')); add(tb, ib('heart'));
   const c3 = scroller(s3);
-  const hero = add(c3, AL('Hero', { gap: 'space/8', pad: ['space/20'], fill: 'fridge/body/cherry', radius: 'radius/lg' }), { fillW: true });
-  add(hero, await T('김치찌개', 'heading/lg'));
-  add(hero, await T('30분 · 쉬움 · 한식', 'body/md', 'color/text/primary'));
-  const ih = add(c3, AL('Ingredients head', { dir: 'H', gap: 'space/8' }), { fillW: true });
-  const it = add(ih, await T('재료 · 필수 1/5 있음', 'label/md'), { grow: true }); it.textAutoResize = 'HEIGHT';
-  add(ih, await T('2인분', 'label/base', 'color/text/secondary'));
-  const list = add(c3, AL('Ingredients', { fill: 'color/bg/surface', radius: 'radius/lg' }), { fillW: true });
-  for (const [name, need, needK] of [['김치', '필요 300g · 보유 1통', 'Check'], ['돼지고기', '필요 200g', 'Missing'], ['두부', '필요 0.5모 · 보유 1모', 'Have'], ['대파', '필요 0.3단 · 보유 1단', 'Have'], ['고춧가루', '필요 1큰술', 'Seasoning']]) {
-    const r = add(list, AL(name, { dir: 'H', gap: 'space/12', pad: [null, 'space/16'], hVar: 'size/row' }), { fillW: true });
-    r.counterAxisSizingMode = 'FIXED';
-    const tx = add(r, AL('t', { gap: 'space/2' }), { grow: true });
-    add(tx, await T(name, 'label/md'));
-    add(tx, await T(need, 'caption/sm', 'color/text/secondary'));
-    add(r, inst(C.Need, { Need: needK }));
+  const sv = add(c3, AL('Servings', { dir: 'H', gap: 'space/8' }), { fillW: true });
+  const svt = add(sv, await T('인분', 'label/md'), { grow: true }); svt.textAutoResize = 'HEIGHT';
+  add(sv, inst(C.Qty));
+  const paper = add(c3, AL('Recipe sheet', { gap: 'space/16', pad: ['space/16'], fill: 'color/bg/canvas', radius: 'radius/sm' }), { fillW: true });
+  try { await paper.setEffectStyleIdAsync(effectStyles['shadow/card'] ? effectStyles['shadow/card'].id : Object.values(effectStyles)[0].id); } catch (e) { /* */ }
+  const ph = add(paper, AL('Head', { gap: 'space/2', pad: [null, null, 'space/8', null] }), { fillW: true });
+  stroke(ph, 'color/text/primary'); ph.strokeTopWeight = ph.strokeLeftWeight = ph.strokeRightWeight = 0; ph.strokeBottomWeight = 1;
+  add(ph, await T('RECIPE', 'caption/strong', 'color/text/secondary'));
+  add(ph, await T('김치찌개', 'heading/lg'));
+  add(ph, await T('2인분 · 30분 · 쉬움', 'caption/sm', 'color/text/secondary'));
+  // 주재료: 개수만큼
+  const hero = add(paper, AL('Hero', { gap: 'space/8', cross: 'CENTER' }), { fillW: true });
+  const grid = add(hero, AL('Grid', { dir: 'H', gap: 'space/8', main: 'CENTER' }));
+  grid.layoutWrap = 'WRAP'; bind(grid, 'counterAxisSpacing', 'space/8'); grid.resize(3 * 78 + 16, 10); grid.primaryAxisSizingMode = 'FIXED';
+  for (let i = 0; i < 6; i++) { const a = add(grid, sized(assets.stickers['tofu'].createInstance(), 70)); a.name = 'Tofu ' + (i + 1); a.rotation = ((i * 23) % 11) - 5; }
+  const hl = add(hero, AL('Label', { dir: 'H', gap: 'space/8' }), { fillW: true });
+  const ln = () => { const r = rect('Rule', 10, 1, 'color/border/default'); return r; };
+  add(hl, ln(), { grow: true });
+  add(hl, await T('두부 6조각', 'caption/strong'));
+  add(hl, ln(), { grow: true });
+  // 나머지 재료
+  const tiles = add(paper, AL('Ingredients', { dir: 'H', gap: 'space/12' }), { fillW: true });
+  tiles.layoutWrap = 'WRAP'; bind(tiles, 'counterAxisSpacing', 'space/12');
+  for (const [need, n, nm, st, tag] of [['Have', 1, '김치 300g', 'kimchi'], ['Missing', 1, '돼지고기 200g', 'pork'], ['Have', 2, '대파 2대', 'greenonion'], ['Missing', 1, '양파 0.5개', 'onion']]) {
+    const t = add(tiles, inst(C.SheetItem, { Need: need, Count: String(n) }, { Name: nm }));
+    setProps(t, { Asset: assets.stickers[st].id });
   }
-  add(c3, inst(C.Button, { Type: 'Ghost', Size: 'MD', State: 'Default' }, { Label: '부족한 재료 2개 장보기에 담기', 'Show icon': true }), { fillW: true });
+  const se = add(paper, AL('Seasoning', { gap: 'space/8', pad: ['space/12', null, null, null] }), { fillW: true });
+  stroke(se, 'color/border/default'); se.strokeBottomWeight = se.strokeLeftWeight = se.strokeRightWeight = 0; se.strokeTopWeight = 1; se.dashPattern = [4, 3];
+  add(se, await T('SEASONING', 'caption/strong', 'color/text/secondary'));
+  const sg = add(se, AL('Tiles', { dir: 'H', gap: 'space/8' }), { fillW: true });
+  sg.layoutWrap = 'WRAP'; bind(sg, 'counterAxisSpacing', 'space/8');
+  for (const [nm, am, st] of [['고춧가루', '1큰술', 'chilipowder'], ['다진마늘', '1큰술', 'mincedgarlic'], ['국간장', '1작은술', 'soupsoy']]) {
+    const t = add(sg, inst(C.SheetSeasoning, null, { Name: nm, Amount: am }));
+    setProps(t, { Asset: assets.stickers[st].id });
+  }
+  const vatBtn = add(c3, inst(C.Button, { Type: 'Ghost', Size: 'MD', State: 'Default' }, { Label: '있는 재료 밧드에 담기', 'Show icon': true }), { fillW: true });
+  setProps(vatBtn, { Icon: assets.icons['soup'].id });
+  const shopBtn = add(c3, inst(C.Button, { Type: 'Ghost', Size: 'MD', State: 'Default' }, { Label: '부족한 재료 2개 장보기에 담기', 'Show icon': true }), { fillW: true });
+  setProps(shopBtn, { Icon: assets.icons['shopping-basket'].id });
   const bb = add(s3, C.BottomBar.createInstance(), { fillW: true });
   const bbBtn = bb.findOne((n) => n.type === 'INSTANCE');
   setProps(bbBtn, { Label: '요리 완료 · 재료 차감' });
   add(row, s3);
-  void tb;
+
+  // Pick/Vat — 밧드에 담기
+  const s4 = screen('Pick/Vat');
+  const tb4 = add(s4, AL('TopBar', { dir: 'H', gap: 'space/4', pad: [null, 'space/8'] }), { fillW: true });
+  tb4.resize(402, 52); tb4.counterAxisSizingMode = 'FIXED';
+  const cl = add(tb4, ib('x')); cl.name = 'Close';
+  const t4 = add(tb4, await T('밧드에 담기', 'heading/sm'), { grow: true }); t4.textAutoResize = 'HEIGHT';
+  add(tb4, await T('비우기', 'label/base', 'color/text/secondary'));
+  add(tb4, AL('sp', { w: 12 }));
+  const c4 = scroller(s4, 'space/4');
+  add(c4, inst(C.TextField, { State: 'Default' }), { fillW: true });
+  const picked = ['tofu', 'greenonion', 'kimchi', 'pork', 'onion'];
+  for (const [nm, st, meta] of [['두부', 'tofu', '1모 · 냉장실'], ['대파', 'greenonion', '1단 · 냉장실'], ['김치', 'kimchi', '1통 · 냉장실'], ['달걀', 'egg', '6개 · 냉장실'], ['돼지고기', 'pork', '300g · 냉동실'], ['양파', 'onion', '2개 · 채소칸'], ['우유', 'milk', '1팩 · 냉장실'], ['애호박', 'zucchini', '1개 · 채소칸']]) {
+    const on = picked.includes(st);
+    const r = add(c4, inst(C.Lot, { State: on ? 'Selected' : 'Default', Picked: on ? 'true' : 'false' }, { Name: nm, Meta: meta }), { fillW: true });
+    setProps(r, { Asset: assets.stickers[st].id });
+  }
+  const bb4 = add(s4, AL('BottomBar', { gap: 'space/8', cross: 'CENTER', pad: ['space/12', 'space/20', 'space/24', 'space/20'], fill: 'color/bg/default' }), { fillW: true });
+  add(bb4, vatFrame(picked, 260, 'Vat'));
+  add(bb4, inst(C.Button, { Type: 'Primary', Size: 'LG', State: 'Default' }, { Label: '5개 고름' }), { fillW: true });
+  add(row, s4);
 
   const head = await board('Screens');
   const hn = add(bodyOf(head), await T('예시 화면 · 402 × 874 · 냉장고 → 레시피 흐름 (▶ 로 미리보기)', 'body/lg', 'color/text/secondary'));
@@ -1034,7 +1153,9 @@ async function buildScreens() {
   const go = (dest) => [{ trigger: { type: 'ON_CLICK' }, actions: [{ type: 'NODE', destinationId: dest.id, navigation: 'NAVIGATE', transition: { type: 'SMART_ANIMATE', easing: { type: 'EASE_OUT' }, duration: 0.3 }, preserveScrollPosition: false, resetVideoPosition: false }] }];
   const link = async (node, dest) => { if (!node) return; try { await node.setReactionsAsync(go(dest)); } catch (e) { log.push('프로토타입 연결 하나를 건너뛰었어요(' + node.name + ').'); } };
   await link(cards[1], s3);
-  await link(tb, s2); // 상단바 전체를 눌러 뒤로
+  await link(back, s2); // 뒤로
+  await link(s2.findOne((n) => n.name === '목록에서 고르기'), s4);
+  await link(cl, s2);
   await link(s1.findOne((n) => n.name === 'Recipes'), s2);
   await link(s2.findOne((n) => n.name === 'Fridge'), s1);
   try { pageOf.screens.flowStartingPoints = [{ nodeId: s1.id, name: '냉장고 → 레시피' }]; } catch (e) { /* */ }

@@ -1,8 +1,8 @@
-// 레시피 상세: 인분 · 재료별 필요량/보유량 · 조리 순서 · 저장 · 부족 재료 장보기 → 요리 완료(차감 확인)
+// 레시피 상세: 레시피 종이(재료를 스티커 개수로) 또는 목록 · 인분 · 조리 순서 · 저장 · 부족 재료 장보기 → 요리 완료(차감 확인)
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronLeft, Clock, Heart, Minus, Plus, ShoppingBasket } from 'lucide-react-native';
+import { ChevronLeft, Clock, Heart, List, Minus, Plus, ScrollText, ShoppingBasket } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 
 import { useStore } from '@/lib/store';
 import { kitsch } from '@/lib/theme';
@@ -10,6 +10,7 @@ import { evaluate } from '@/recipes/engine';
 import { minutesLabel, recipeById, SOURCE_NOTE } from '@/recipes/provider';
 import { BottomBar, Button, IconBtn, Screen, TopBar, Txt, useColors } from '@/ui/kit';
 import { NeedPill } from '@/ui/recipe';
+import { RecipeSheet } from '@/ui/sheet';
 import { useToast } from '@/ui/parts';
 
 const fmt = (n?: number) => (n === undefined ? '' : String(+n.toFixed(2)));
@@ -21,6 +22,8 @@ export default function RecipeDetail() {
   const { data, addShopping, toggleSaved } = useStore();
   const recipe = recipeById(id);
   const [servings, setServings] = useState(recipe?.servings ?? 1);
+  const [paper, setPaper] = useState(true);
+  const { width: winW } = useWindowDimensions();
 
   if (!recipe) {
     return (
@@ -42,21 +45,28 @@ export default function RecipeDetail() {
     toast(n ? `장보기에 ${lacking.length}개 담았어요` : '이미 장보기에 있어요');
   };
 
+  const sheetW = Math.min(winW, 640) - 40;
+
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <TopBar
         left={<IconBtn icon={ChevronLeft} label="뒤로" onPress={() => router.back()} />}
         title={recipe.title}
-        right={<IconBtn icon={Heart} label={saved ? '저장 취소' : '저장'} color={saved ? c.danger : c.ink} onPress={() => { toggleSaved(recipe.id); toast(saved ? '저장을 취소했어요' : '저장했어요'); }} />}
+        right={
+          <View style={{ flexDirection: 'row' }}>
+            <IconBtn icon={paper ? List : ScrollText} label={paper ? '목록으로 보기' : '레시피 종이로 보기'} onPress={() => setPaper(!paper)} />
+            <IconBtn icon={Heart} label={saved ? '저장 취소' : '저장'} color={saved ? c.danger : c.ink} onPress={() => { toggleSaved(recipe.id); toast(saved ? '저장을 취소했어요' : '저장했어요'); }} />
+          </View>
+        }
       />
       <Screen>
-        <View style={{ borderRadius: 18, backgroundColor: kitsch[recipe.color], padding: 18, gap: 6 }}>
+        {paper ? null : <View style={{ borderRadius: 18, backgroundColor: kitsch[recipe.color], padding: 18, gap: 6 }}>
           <Txt size={24} weight="bold" color={kitsch.charcoal}>{recipe.title}</Txt>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Clock size={14} color={kitsch.charcoal} strokeWidth={1.75} />
             <Txt size={13} color={kitsch.charcoal}>{minutesLabel(recipe)} · {recipe.level} · {recipe.category ?? recipe.kind}</Txt>
           </View>
-        </View>
+        </View>}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Txt size={15} weight="semibold" style={{ flex: 1 }}>재료 <Txt size={13} muted num>{`필수 ${r.haveRequired}/${r.required} 있음`}</Txt></Txt>
@@ -69,7 +79,9 @@ export default function RecipeDetail() {
           </Pressable>
         </View>
 
-        <View style={{ backgroundColor: c.surface, borderRadius: 14 }}>
+        {paper ? (
+          <RecipeSheet title={recipe.title} sub={`${minutesLabel(recipe)} · ${recipe.level} · ${servings}인분`} lines={r.lines} scale={scale} stickers={data.stickers} ingredients={data.ingredients} width={sheetW} />
+        ) : <View style={{ backgroundColor: c.surface, borderRadius: 14 }}>
           {r.lines.map((l, i) => (
             <View key={l.ing.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: i === r.lines.length - 1 ? 0 : 1, borderBottomColor: c.line }}>
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -82,7 +94,7 @@ export default function RecipeDetail() {
               <NeedPill need={l.need} />
             </View>
           ))}
-        </View>
+        </View>}
         {lacking.length ? <Button label={`부족한 재료 ${lacking.length}개 장보기에 담기`} kind="ghost" icon={ShoppingBasket} onPress={toShopping} /> : null}
 
         <View style={{ gap: 10 }}>

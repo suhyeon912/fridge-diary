@@ -4,44 +4,51 @@ import '@/global.css';
 
 export const palette = {
   light: {
-    bg: '#FDF7E9', // Cream
-    surface: '#F5EDD8',
-    line: '#E7DCC3',
-    ink: '#34352E', // 짙은 차콜
-    muted: '#6B6758',
-    accent: '#43702A', // 진한 말차 그린 (크림 바탕 대비 5.5:1)
-    accentSoft: '#E4ECD3',
+    bg: '#FFE3EA', // 딸기우유 (주방 벽 · 앱 바탕)
+    surface: '#FFFCF7', // 크림 종이 (카드 · 입력칸)
+    line: '#F2C2CF',
+    ink: '#2B2340', // 잉크
+    muted: '#5E556B',
+    accent: '#C21F30', // 체리 (분홍 바탕 대비 4.9:1)
+    accentSoft: '#E4DAFB', // 라벤더 (선택 바탕)
     onAccent: '#FFFFFF',
     /** 어두운 바탕(토스트 등) 위에 쓰는 accent */
-    accentOnInk: '#C7D8AB',
-    danger: '#C8323F',
-    dangerSoft: '#F9E3E1',
+    accentOnInk: '#FF9AA6',
+    danger: '#C21F30',
+    dangerSoft: '#FFD0D7',
   },
   dark: {
-    bg: '#1C1B17',
-    surface: '#26251F',
-    line: '#36342C',
-    ink: '#F3EEDF',
-    muted: '#A9A492',
-    accent: '#9CC47A',
-    accentSoft: '#2A3322',
-    onAccent: '#1C1B17',
-    accentOnInk: '#43702A',
-    danger: '#FF7A7A',
-    dangerSoft: '#3A1F1F',
+    bg: '#1F1A26',
+    surface: '#2A2433',
+    line: '#3B3346',
+    ink: '#FBEFF3',
+    muted: '#B9AFC4',
+    accent: '#FF8A97',
+    accentSoft: '#3A2F4D',
+    onAccent: '#1F1A26',
+    accentOnInk: '#C21F30',
+    danger: '#FF8A97',
+    dangerSoft: '#47222B',
   },
 };
 
-/** 키치 팔레트: 냉장고 3D 씬 · 스티커 · 장식에만 써요 (일반 UI는 위 palette) */
+/** 딸기우유 키치 팔레트: 주방 · 냉장고 3D · 스티커 · 장식 */
 export const kitsch = {
-  cream: '#FDF7E9',
+  wall: '#FFE3EA',
+  floor: '#FFC4D2',
+  lavender: '#E4DAFB',
+  butter: '#FFF1B8',
+  cherry: '#E8343F',
+  ink: '#2B2340',
+  paper: '#FFFCF7',
+  wood: '#C8925A',
+  woodDark: '#8A5A2E',
+  cream: '#FFFCF7',
   matcha: '#C7D8AB',
-  butter: '#F6D687',
-  cherry: '#E99B9E',
   soda: '#BDD8E8',
-  charcoal: '#34352E',
-  /** 냉장고 몸체 색 고르기 */
-  fridgeColors: ['#C7D8AB', '#F6D687', '#E99B9E', '#BDD8E8', '#F4EFE3', '#9DB7A5'],
+  charcoal: '#2B2340',
+  /** 냉장고 몸체 색 고르기 (기본 = 하양) */
+  fridgeColors: ['#FFFFFF', '#E4DAFB', '#FFD6E0', '#FFF1B8', '#CFF3E4', '#E8343F'],
 };
 export type Colors = typeof palette.light;
 

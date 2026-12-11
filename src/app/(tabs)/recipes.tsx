@@ -1,6 +1,6 @@
-// 레시피 탭: 내가 고른 재료(요리 바구니) · 전체 보유 재료 · 임박 재료로 찾기. 자동 추천을 강제하지 않아요.
+// 레시피 탭: 바구니에 담은 재료 · 전체 보유 재료 · 임박 재료로 찾기. 자동 추천을 강제하지 않아요.
 import { router } from 'expo-router';
-import { ChevronDown, ChevronUp, Refrigerator, X } from 'lucide-react-native';
+import { ChevronDown, ChevronUp, CookingPot } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -83,7 +83,7 @@ export default function Recipes() {
           value={mode}
           onChange={setMode}
           options={[
-            { value: 'picked', label: '고른 재료' },
+            { value: 'picked', label: '바구니' },
             { value: 'all', label: '전체 보유' },
             { value: 'soon', label: `임박 재료${urgentLots.length ? ` ${urgentLots.length}` : ''}` },
           ]}
@@ -92,7 +92,7 @@ export default function Recipes() {
         {mode === 'picked' ? (
           <View style={{ gap: 8 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Label>요리 바구니</Label>
+              <Label>바구니{basketLots.length ? ` · ${basketLots.length}` : ''}</Label>
               <View style={{ flex: 1 }} />
               {basket.ids.size ? (
                 <Pressable onPress={basket.clear} hitSlop={8}>
@@ -103,18 +103,15 @@ export default function Recipes() {
             {basketLots.length ? (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {basketLots.map((l) => (
-                  <Pressable key={l.id} accessibilityRole="button" accessibilityLabel={`${l.name} 빼기`} onPress={() => basket.remove(l.id)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 38, paddingLeft: 4, paddingRight: 10, borderRadius: 19, borderWidth: 1, borderColor: c.accent, backgroundColor: c.accentSoft, opacity: pressed ? 0.7 : 1 })}>
-                    <StickerImage id={l.stickerId} stickers={data.stickers} size={28} />
-                    <Txt size={14} weight="semibold" color={c.accent}>{l.name}</Txt>
-                    <X size={14} color={c.accent} strokeWidth={2} />
+                  <Pressable key={l.id} accessibilityRole="button" accessibilityLabel={`${l.name} 빼기`} onPress={() => basket.remove(l.id)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, height: 40, paddingLeft: 4, paddingRight: 12, borderRadius: 20, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, opacity: pressed ? 0.7 : 1 })}>
+                    <StickerImage id={l.stickerId} stickers={data.stickers} size={30} />
+                    <Txt size={13} weight="semibold">{l.name}</Txt>
                   </Pressable>
                 ))}
               </View>
-            ) : null}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button label="냉장고에서 고르기" kind="ghost" icon={Refrigerator} onPress={() => router.navigate('/')} style={{ flex: 1, height: 46 }} />
-              <Button label="목록에서 고르기" kind="ghost" onPress={() => router.push('/pick')} style={{ flex: 1, height: 46 }} />
-            </View>
+            ) : (
+              <Button label="주방에서 고르기" kind="ghost" icon={CookingPot} onPress={() => router.navigate('/')} style={{ height: 46 }} />
+            )}
           </View>
         ) : null}
 

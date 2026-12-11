@@ -87,6 +87,8 @@ def num(s):
     return float(s)
 
 def amounts(txt):
+    # "1⅓" 처럼 숫자 뒤에 붙은 분수는 더해요
+    txt = re.sub(r'(\d+)\s*([½⅓⅔¼¾⅛])', lambda m: f"{int(m.group(1)) + float(FRAC[m.group(2)]):g}", txt)
     for k, v in FRAC.items(): txt = txt.replace(k, v)
     out = []
     for m in AMT.finditer(txt):
@@ -156,6 +158,17 @@ for r in rows:
         if c: matched_cnt += 1
         else: unmatched[norm(p['name'])] += 1
         ings.append({'name': c['name'] if c else p['name'], 'id': c['id'] if c else None, 'qty': p['qty'], 'unit': p['unit'], 'seasoning': bool(c and c['category'] == '양념'), 'raw': p['raw']})
+    # 같은 재료가 여러 줄이면: 양 없는 줄은 빼고, 단위가 같으면 더해요
+    merged = []
+    for i in ings:
+        key = i['id'] or i['name']
+        same = [m for m in merged if (m['id'] or m['name']) == key]
+        if same and i['qty'] is None: continue
+        if same and same[0]['qty'] is None: merged.remove(same[0]); same = []
+        if same and same[0]['unit'] == i['unit']: same[0]['qty'] = round(same[0]['qty'] + i['qty'], 2); continue
+        if same: continue
+        merged.append(i)
+    ings = merged
     st = steps(r)
     serv = re.search(r'(\d+)\s*인분', r.get('RCP_PARTS_DTLS') or '')
     recipes.append({'id': 'fs-' + r['RCP_SEQ'], 'title': title, 'kind': r['RCP_PAT2'], 'method': r['RCP_WAY2'], 'servings': int(serv.group(1)) if serv else 1,

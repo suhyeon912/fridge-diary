@@ -118,7 +118,7 @@ export default function Add() {
         {error ? <Txt size={13} color={c.danger}>{error}</Txt> : null}
       </Screen>
       <BottomBar max={FORM_MAX}>
-        <Button label="냉장고에 넣기" disabled={!ing} onPress={save} />
+        <Button label="넣기" disabled={!ing} onPress={save} />
       </BottomBar>
     </View>
   );
