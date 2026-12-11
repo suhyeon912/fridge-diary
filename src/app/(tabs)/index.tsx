@@ -1,7 +1,7 @@
 // 주방 (메인): 2.5D 냉장고 · 실온 선반 · 조리대(밥솥 · 바구니) · 벽 달력 · 토글 메뉴.
 // 402 × 726 한 장으로 그리고 화면에 맞게 통째로 줄여요. 화면에 설명 글·라벨은 넣지 않아요.
 import { router } from 'expo-router';
-import { ChefHat, List, ShoppingBag, Utensils, X, type LucideIcon } from 'lucide-react-native';
+import { ChefHat, Eraser, List, ShoppingBag, Utensils, X, type LucideIcon } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, View, type LayoutChangeEvent } from 'react-native';
 
@@ -64,7 +64,8 @@ export default function Kitchen() {
   const openDoor = (door: 'freezer' | 'fridge') => router.push({ pathname: '/fridge', params: { door } });
 
   const items: { label: string; icon: LucideIcon; go: () => void }[] = [
-    { label: '장 본 것', icon: ShoppingBag, go: () => router.push('/add') },
+    { label: '장 본 것', icon: ShoppingBag, go: () => router.push('/quick') },
+    { label: '다 쓴 것', icon: Eraser, go: () => router.push({ pathname: '/quick', params: { mode: 'use' } }) },
     { label: '재고 목록', icon: List, go: () => router.push('/inventory') },
   ];
 

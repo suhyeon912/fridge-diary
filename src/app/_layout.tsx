@@ -77,6 +77,7 @@ function App() {
           <Stack.Screen name="(tabs)" />
           {/* 입력 화면: 아래에서 올라오는 전체 화면 */}
           <Stack.Screen name="add" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
+          <Stack.Screen name="quick" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
           <Stack.Screen name="cook" options={{ animation: 'slide_from_bottom', gestureEnabled: false }} />
           <Stack.Screen name="pick" options={{ animation: 'slide_from_bottom' }} />
         </Stack>

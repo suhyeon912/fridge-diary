@@ -10,12 +10,13 @@ import { DateField } from '@/ui/datepicker';
 
 import { Chip, Label, Row, TextBtn, Txt, useColors } from './kit';
 
-export function ZonePicker({ fridge, value, onChange }: { fridge: Fridge; value: string; onChange: (id: string) => void }) {
+/** allowCooker: 밥솥에 둘 수 있는 재료일 때만 밥솥 칸을 보여요 */
+export function ZonePicker({ fridge, value, onChange, allowCooker }: { fridge: Fridge; value: string; onChange: (id: string) => void; allowCooker?: boolean }) {
   const groups: [string, (z: Fridge['zones'][number]) => boolean][] = [
     ['냉장실', (z) => z.compartment === 'fridge' && z.kind !== 'pocket'],
     ['냉장실 문', (z) => z.compartment === 'fridge' && z.kind === 'pocket'],
     ['냉동실', (z) => z.compartment === 'freezer'],
-    ['주방', (z) => z.compartment === 'pantry' || z.compartment === 'cooker'],
+    ['주방', (z) => z.compartment === 'pantry' || (z.compartment === 'cooker' && (!!allowCooker || value === z.id))],
   ];
   return (
     <View style={{ gap: 10 }}>

@@ -17,6 +17,9 @@ export const KITCHEN_ZONES: Zone[] = [
 export const PANTRY = KITCHEN_ZONES.filter((z) => z.compartment === 'pantry');
 export const COOKER = 'k-cooker';
 export const isKitchenZone = (id: string) => KITCHEN_ZONES.some((z) => z.id === id);
+/** 밥솥에 둘 수 있는 것: 밥 · 누룽지 · 밥솥 카스테라 · 찐 고구마·감자·옥수수·단호박·밤 · 구운 달걀 */
+export const COOKER_OK = new Set(['in-rice', 'in-nurungji', 'in-castella', 'in-sweetpotato', 'in-potato', 'in-corn', 'in-kabocha', 'in-chestnut', 'in-egg']);
+export const canCook = (ingredientId?: string) => !!ingredientId && COOKER_OK.has(ingredientId);
 
 export const zoneOf = (fridge: Fridge | undefined, id: string): Zone | undefined => fridge?.zones.find((z) => z.id === id) ?? KITCHEN_ZONES.find((z) => z.id === id);
 

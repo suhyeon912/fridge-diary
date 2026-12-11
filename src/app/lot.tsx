@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { UNITS } from '@/lib/catalog';
-import { expiryOf, freeSpot, zoneLabel, zoneOf } from '@/lib/inventory';
+import { canCook, expiryOf, freeSpot, zoneLabel, zoneOf } from '@/lib/inventory';
 import { useStore } from '@/lib/store';
 import { OptionalDate, QtyField, ZonePicker } from '@/ui/fields';
 import { BottomBar, Button, Card, Field, Group, Label, Screen, TextBtn, TopBar, Txt, useColors, FORM_MAX } from '@/ui/kit';
@@ -91,7 +91,7 @@ export default function LotDetail() {
         <Field label="이름" value={name} maxLength={20} onChangeText={setName} />
         <Field label="제품명" value={productName} maxLength={30} onChangeText={setProductName} placeholder="선택" />
         <QtyField qty={qty} unit={unit} onQty={setQty} units={UNITS} onUnit={setUnit} />
-        <ZonePicker fridge={fridge} value={zoneId} onChange={setZoneId} />
+        <ZonePicker fridge={fridge} value={zoneId} onChange={setZoneId} allowCooker={canCook(lot.ingredientId)} />
         <View style={{ gap: 8 }}>
           <Label>날짜</Label>
           <Group>

@@ -175,6 +175,8 @@ export const STICKER_IMAGES: Record<string, number> = {
   'st-chunjang': require('../../assets/stickers/chunjang.png'),
   'st-yubu': require('../../assets/stickers/yubu.png'),
   'st-kalguksu': require('../../assets/stickers/kalguksu.png'),
+  'st-nurungji': require('../../assets/stickers/nurungji.png'),
+  'st-castella': require('../../assets/stickers/castella.png'),
 };
 
 export const CATALOG: Ingredient[] = [
@@ -350,6 +352,8 @@ export const CATALOG: Ingredient[] = [
   { id: 'in-chunjang', name: '춘장', category: '양념', defaultUnit: '통', stickerId: 'st-chunjang', size: 0.1, aliases: ['짜장'] },
   { id: 'in-yubu', name: '유부', category: '가공식품', defaultUnit: '장', stickerId: 'st-yubu', size: 0.08, aliases: ['조미유부'] },
   { id: 'in-kalguksu', name: '칼국수면', category: '곡류', defaultUnit: 'g', stickerId: 'st-kalguksu', size: 0.12, aliases: ['칼국수', '생면', '우동면', '우동사리', '중면', '냉면'] },
+  { id: 'in-nurungji', name: '누룽지', category: '곡류', defaultUnit: '장', stickerId: 'st-nurungji', size: 0.1 },
+  { id: 'in-castella', name: '카스테라', category: '간식', defaultUnit: '조각', stickerId: 'st-castella', size: 0.1, aliases: ['밥솥케이크', '밥솥 케이크', '카스텔라'] },
 ];
 
 export const UNITS = ['개', 'g', 'kg', 'ml', 'L', '봉', '팩', '통', '모', '단', '송이', '장', '쪽', '캔', '공기', '줄', '병', '포기', '마리', '줄기', '토막', '뿌리', '큰술', '작은술', '컵', '줌', '대'];

@@ -167,11 +167,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     updateFridge: (id, patch) => update((d) => ({ ...d, fridges: d.fridges.map((f) => (f.id === id ? { ...f, ...patch } : f)) })),
     saveLot: (input) => {
       const now = Date.now();
-      let saved!: Lot;
+      // 상태 갱신 함수는 나중에 실행될 수 있어서, 돌려줄 묶음은 여기서 바로 만들어요 (여러 개를 연달아 넣을 때)
+      const id = input.id ?? uid();
+      const make = (old?: Lot) => ({ ...(old ?? { createdAt: now }), ...input, qty: Math.max(0, input.qty), id, updatedAt: now }) as Lot;
+      const saved = make(input.id ? data.lots.find((t) => t.id === input.id) : undefined);
       update((d) => {
         const old = input.id ? d.lots.find((t) => t.id === input.id) : undefined;
-        saved = { ...(old ?? { createdAt: now }), ...input, qty: Math.max(0, input.qty), id: input.id ?? uid(), updatedAt: now } as Lot;
-        return { ...d, lots: old ? d.lots.map((t) => (t.id === saved.id ? saved : t)) : [...d.lots, saved] };
+        const next = make(old);
+        return { ...d, lots: old ? d.lots.map((t) => (t.id === id ? next : t)) : [...d.lots, next] };
       });
       return saved;
     },

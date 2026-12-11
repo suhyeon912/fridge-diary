@@ -1,4 +1,4 @@
-// 밥솥 (크게): 밥만이 아니라 만들어 둔 음식(찐 고구마 · 죽 · 카레 …)을 두는 그릇. 누르기 = 바구니, 길게 = 재료 정보
+// 밥솥 (크게): 밥 · 누룽지 · 밥솥 카스테라 · 찐 고구마·감자·옥수수 · 구운 달걀처럼 밥솥으로 만든 음식을 두는 곳. 누르기 = 바구니, 길게 = 재료 정보
 import { router } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
 import { ScrollView, View } from 'react-native';
@@ -13,6 +13,16 @@ import type { Lot } from '@/lib/types';
 import { Button, IconBtn, Txt, useTopPad } from '@/ui/kit';
 import { qtyText } from '@/ui/lot';
 import { useToast } from '@/ui/parts';
+
+const COOK_IN: [string, string][] = [
+  ['밥 지었어', '밥 지었어'],
+  ['누룽지', '누룽지 밥솥'],
+  ['카스테라', '카스테라 밥솥'],
+  ['찐 고구마', '고구마 밥솥'],
+  ['찐 감자', '감자 밥솥'],
+  ['찐 옥수수', '옥수수 밥솥'],
+  ['구운 달걀', '달걀 밥솥'],
+];
 
 export default function Cooker() {
   const top = useTopPad();
@@ -46,9 +56,11 @@ export default function Cooker() {
             ))}
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: 8, alignSelf: 'stretch', maxWidth: 420, width: '100%' }}>
-          <Button label="밥 지었어" onPress={() => router.push({ pathname: '/add', params: { zoneId: COOKER, ingredientId: 'in-rice', qty: '3', unit: '공기' } })} style={{ flex: 1 }} />
-          <Button label="다른 것 넣기" kind="ghost" onPress={() => router.push({ pathname: '/add', params: { zoneId: COOKER } })} style={{ flex: 1 }} />
+        {/* 밥솥에 넣는 것: 누르면 한 줄 입력으로 (양은 거기서 정해요) */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, maxWidth: 420 }}>
+          {COOK_IN.map(([label, text]) => (
+            <Button key={label} label={label} kind={label === '밥 지었어' ? 'primary' : 'ghost'} onPress={() => router.push({ pathname: '/quick', params: { text } })} style={{ height: 44, paddingHorizontal: 16 }} />
+          ))}
         </View>
       </ScrollView>
       <BasketBar />

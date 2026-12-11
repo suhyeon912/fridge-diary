@@ -6,7 +6,7 @@ import { Pressable, TextInput, View } from 'react-native';
 
 import { UNITS } from '@/lib/catalog';
 import { todayKey } from '@/lib/format';
-import { allIngredients, freeSpot } from '@/lib/inventory';
+import { allIngredients, canCook, freeSpot } from '@/lib/inventory';
 import { useStore } from '@/lib/store';
 import { font } from '@/lib/theme';
 import type { Ingredient } from '@/lib/types';
@@ -105,7 +105,7 @@ export default function Add() {
           <>
             <Field label="이름" value={name} maxLength={20} onChangeText={setName} />
             <QtyField qty={qty} unit={unit} onQty={setQty} units={UNITS} onUnit={setUnit} />
-            <ZonePicker fridge={fridge} value={zoneId} onChange={setZoneId} />
+            <ZonePicker fridge={fridge} value={zoneId} onChange={setZoneId} allowCooker={canCook(ing?.id)} />
             <View style={{ gap: 8 }}>
               <Label>날짜</Label>
               <Group>

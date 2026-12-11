@@ -225,6 +225,9 @@ Object.assign(ART, {
   beans: `<path d="M44 108 h112 l-10 46 a12 12 0 0 1 -12 10 h-68 a12 12 0 0 1 -12 -10 Z" fill="${C.butter}" ${line}/>` + [[66, 100], [86, 92], [108, 96], [130, 100], [76, 112], [98, 110], [120, 114]].map(([x, y], i) => `<ellipse cx="${x}" cy="${y}" rx="11" ry="9" fill="${i % 2 ? '#2F2A2A' : '#F2DFA6'}" ${line} stroke-width="2.5"/>`).join(''),
   chunjang: tub('#2F2420', '#4A3A2A', `<rect x="66" y="108" width="68" height="34" rx="6" fill="${C.butter}" ${line} stroke-width="3"/><path d="M86 126 h28" stroke="#2F2420" stroke-width="6" stroke-linecap="round"/>`),
   yubu: [[70, 96, -10], [116, 96, 10], [92, 136, 0]].map(([x, y, r]) => `<path d="M${x - 26} ${y + 18} L${x} ${y - 22} L${x + 26} ${y + 18} Z" transform="rotate(${r} ${x} ${y})" fill="#E9A84A" ${line}/><path d="M${x - 14} ${y + 8} L${x} ${y - 10} L${x + 14} ${y + 8}" transform="rotate(${r} ${x} ${y})" fill="none" stroke="#F6D28A" stroke-width="3"/>`).join(''),
+  // 밥솥에 두는 것
+  nurungji: `<path d="M38 112 Q40 70 100 64 Q160 70 162 112 Q160 150 100 156 Q40 150 38 112 Z" fill="#E2B56A" ${line}/><path d="M56 112 Q58 84 100 80 Q142 84 144 112 Q142 136 100 140 Q58 136 56 112 Z" fill="#F3D79A"/>` + [[72, 100], [92, 92], [116, 98], [132, 114], [84, 120], [108, 126], [124, 132], [70, 126]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="5" ry="3" transform="rotate(${x - y} ${x} ${y})" fill="#C98E3E"/>`).join('') + `<path d="M38 112 Q40 70 100 64 Q160 70 162 112 Q160 150 100 156 Q40 150 38 112 Z" fill="none" ${line}/>`,
+  castella: `<path d="M38 100 L120 76 L164 96 L82 122 Z" fill="#8A4E22" ${line}/><path d="M38 100 V140 L82 162 V122 Z" fill="#F6CF5E" ${line}/><path d="M82 122 L164 96 V136 L82 162 Z" fill="#F2BE45" ${line}/><path d="M38 100 V108 L82 130 L164 104 V96" fill="none" stroke="#8A4E22" stroke-width="7"/><path d="M38 100 L82 122 L164 96" fill="none" ${line}/>`,
   kalguksu: `<path d="M40 82 h120 v66 a10 10 0 0 1 -10 10 h-100 a10 10 0 0 1 -10 -10 Z" fill="#FFFFFF" ${line}/>` + [56, 70, 84, 98, 112, 126, 140].map((x) => `<path d="M${x} 86 q4 34 -2 70" fill="none" stroke="#F1E3C4" stroke-width="7" stroke-linecap="round"/>`).join('') + `<rect x="40" y="104" width="120" height="26" fill="${C.matcha}" ${line}/>`,
 });
 
@@ -247,7 +250,9 @@ const html = (art) => `<!doctype html><html><body style="margin:0;background:tra
 const b = await chromium.launch();
 const p = await b.newPage({ viewport: { width: 256, height: 256 }, deviceScaleFactor: 1 });
 fs.mkdirSync('assets/stickers', { recursive: true });
+const only = process.argv.slice(2);
 for (const [k, art] of Object.entries(ART)) {
+  if (only.length && !only.includes(k)) continue;
   await p.setContent(html(art));
   await p.locator('svg').screenshot({ path: `assets/stickers/${k}.png`, omitBackground: true });
 }
