@@ -1,17 +1,16 @@
-// 보관함 탭: 스티커북 · 재고 목록 · 냉장고 설정 · 화면 모드 · 계정
+// 보관함 탭: 저장한 레시피 · 재고 목록 · 냉장고 설정 · 화면 모드 · 계정
 import { router } from 'expo-router';
-import { Check, Cloud, CloudOff, Heart, List, LogOut, Moon, Sticker as StickerIcon, Trash2, X } from 'lucide-react-native';
+import { Check, Cloud, CloudOff, Heart, List, LogOut, Moon, Trash2, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { CATALOG, DEFAULT_SEASONINGS } from '@/lib/catalog';
+import { DEFAULT_SEASONINGS } from '@/lib/catalog';
 import { minutesLabel, recipeById } from '@/recipes/provider';
 import { useStore } from '@/lib/store';
 import { cloudEnabled, signOut, useSession } from '@/lib/sync';
 import { kitsch } from '@/lib/theme';
 import type { Settings } from '@/lib/types';
 import { Card, Field, Group, Label, Row, Screen, Segmented, Txt, useColors, useTopPad } from '@/ui/kit';
-import { StickerImage } from '@/ui/lot';
 import { useToast } from '@/ui/parts';
 
 export default function Library() {
@@ -40,22 +39,6 @@ export default function Library() {
             {session?.user.email ? <Txt size={12} muted lines={1}>{session.user.email}</Txt> : null}
           </View>
         </Card>
-
-        <View style={{ gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 }}>
-            <StickerIcon size={16} color={c.muted} strokeWidth={1.75} />
-            <Txt size={13} weight="medium" muted>스티커북</Txt>
-            <View style={{ flex: 1 }} />
-            <Txt size={12} muted num>{CATALOG.length + data.stickers.length}개</Txt>
-          </View>
-          <View style={{ backgroundColor: c.surface, borderRadius: 14, padding: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-            {CATALOG.map((i) => (
-              <View key={i.id} style={{ width: '12.5%', minWidth: 44, alignItems: 'center' }}>
-                <StickerImage id={i.stickerId} size={40} />
-              </View>
-            ))}
-          </View>
-        </View>
 
         {saved.length ? (
           <Group title="저장한 레시피">
